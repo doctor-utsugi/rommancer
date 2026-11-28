@@ -3,7 +3,7 @@
 # usage: save-roundtrip.sh SOURCE SOURCE_DIR TARGET TARGET_DIR [TIMEOUT_S]
 #   a device is adb:<serial> (Rommancer Sync 0.14.0+) or ssh:<host> (console client)
 #   e.g. save-roundtrip.sh adb:SERIAL /sdcard/PSP/SAVEDATA/ULES00496 \
-#          ssh:root@192.0.2.10 /userdata/system/configs/ppsspp/PSP/SAVEDATA/ULES00496
+#          ssh:root@console.local /userdata/system/configs/ppsspp/PSP/SAVEDATA/ULES00496
 # env: ADB_SU=1 reads adb paths as root (Android/data), RS_CLIENT is the console client's path
 set -eu
 [ $# -ge 4 ] || { sed -n '2,8p' "$0"; exit 2; }

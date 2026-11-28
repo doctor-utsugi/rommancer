@@ -69,7 +69,7 @@ after returning each console to its slot.
 Deployed client revision: Android 0.22.0 (60) and Linux 1.82.0 make the active slot visibly green and show
 the last local/server update time. A completed switch returns to the slot list without a success dialog;
 pending synchronization is displayed on the slot. This revision was published as `powerquest-20261015-60`,
-with previous client/web files backed up in `/home/user/rommancer-backups/powerquest-20261015-60/`.
+with previous client/web files backed up on the server.
 
 Android 0.20.0 and Linux 1.80.0 introduced a console-first selector with local search and game-style
 save slots. The top-level search includes all local games and matching console names. A console's search
@@ -85,7 +85,7 @@ cached rather than rebuilt every render frame. The Linux keyboard has a selectab
 provides an Accept button and the keyboard's Done action. Slot buttons no longer include “Game closed”:
 Android displays a separate OK notice; Linux omits it when a process check confirms no emulator is running.
 This client-only release did not require new database migrations or a service restart. Previous client
-files are backed up in `/home/user/rommancer-backups/accept-20261015-59/`; the public APK, Linux update
+files are backed up on the server; the public APK, Linux update
 manifest and all changed runtime files were verified by checksum after publication.
 
 Open **Journeys**, choose a console and game, and set up Slot 1. Close an open emulator when the notice appears. Its current local
@@ -141,14 +141,14 @@ permission loss is an error, not a file deletion. Dirty snapshots and rollback b
 
 Schema changes are additive: `37_journeys` and `38_journey_provenance`. Apply with the normal deployment's
 `prisma migrate deploy` procedure after taking database/file backups. Both migrations were deployed on
-server on 2026-10-15. The web/API and downloadable Android 0.19.0 (57) and Linux 1.79.0 clients are live
-at `https://example.invalid`. Database, saves and previous source backups are in
-`/home/user/rommancer-backups/journeys-20261015-2b54f4/`. The post-deployment check confirmed the existing
+the production server on 2026-10-15. The web/API and downloadable Android 0.19.0 (57) and Linux 1.79.0 clients are live
+on the production server. Database, saves and previous source backups are kept
+on the server. The post-deployment check confirmed the existing
 89 saves and 131 save versions, an authenticated Journey listing and current migration status.
 
 The slot UX update was deployed later on the same day as `slots-20261015-58`: Android 0.20.0 (58), Linux
 1.80.0, and the API updater manifest serving `local_library.py`. No new database migration was needed.
-Its pre-deployment backups are in `/home/user/rommancer-backups/slots-20261015-58/`. Public downloads,
+Its pre-deployment backups are on the server. Public downloads,
 the authenticated Journey endpoint and unchanged save/version counts were verified after deployment.
 
 Enrollment is opt-in. Legacy save history does not contain a cryptographic source-ROM checkpoint binding,
