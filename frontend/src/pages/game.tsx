@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Check, Download, FilePlus, FileText, ImageOff, Pencil, Play, Star, Trash2, Trophy, Upload, X } from 'lucide-react'
+import { Check, Download, FilePlus, FileText, ImageOff, Pencil, Play, Save, Star, Trash2, Trophy, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, authUrl, del, get, patch, post, upload } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -38,6 +38,10 @@ export function GamePage() {
   const [mediaOpts, setMediaOpts] = useState({ large: false, overwrite: false })
   const [manualUrl, setManualUrl] = useState('')
   const [hack, setHack] = useState<any>(null)
+  const [tab, setTab] = useState('roms')
+  // The rom whose saves the Saves tab shows (null: all of the game)
+  const [savesRom, setSavesRom] = useState<any>(null)
+  const { data: saves } = useQuery({ queryKey: ['saves', { gameId: Number(id) }], queryFn: () => get<any[]>(`/saves?gameId=${id}`), enabled: can('saves') })
   const [patchForm, setPatchForm] = useState<{ file: File | null; baseRomId: string; sourceUrl: string }>({ file: null, baseRomId: '', sourceUrl: '' })
   if (!g) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
   const owned = g.roms.some((r: any) => r.parts.some((p: any) => p.files.length)) || g.hacks.some((h: any) => h.files?.length)
@@ -226,7 +230,7 @@ export function GamePage() {
         </div>
       </div>
 
-      <Tabs defaultValue="roms">
+      <Tabs value={tab} onValueChange={(v) => { setTab(String(v)); if (v !== 'saves') setSavesRom(null) }}>
         <TabsList>
           <TabsTrigger value="roms">
             {t('game.roms')} ({g.roms.length})
@@ -301,6 +305,11 @@ export function GamePage() {
                     ))}
                   </TableCell>
                   <TableCell className="space-x-1 whitespace-nowrap">
+                    {savesOfRom(r, saves).length > 0 && (
+                      <Button variant="outline" size="icon-sm" title={t('more.saves.ofRom', { count: savesOfRom(r, saves).length })} onClick={() => { setSavesRom(r); setTab('saves') }}>
+                        <Save className="size-4" />
+                      </Button>
+                    )}
                     {can('roms.download') && r.parts.length === 1 && r.parts[0].files.length > 0 && WEB_SYSTEMS.includes(g.system.slug) && (
                       <Button variant="outline" size="icon-sm" title={t('more.game.tryHelp')} onClick={() => void openPlayer(`/roms/${r.id}/play`, t)}>
                         <Play className="size-4" />
@@ -464,7 +473,7 @@ export function GamePage() {
         </TabsContent>
         {can('saves') && (
           <TabsContent value="saves">
-            <GameSaves gameId={g.id} />
+            <GameSaves gameId={g.id} rom={savesRom} onAll={() => setSavesRom(null)} />
             <section className="mt-6 space-y-3"><h3 className="font-medium">{t('journeys.title')}</h3><Journeys gameId={g.id} /></section>
           </TabsContent>
         )}
@@ -649,16 +658,30 @@ export function GamePage() {
   )
 }
 
-/** The user's own saves of a game and those other users shared */
-function GameSaves({ gameId }: { gameId: number }) {
+const stem = (name: string) => name.split('/').pop()!.replace(/\.[^.]+$/, '')
+
+/** The saves made with a rom: tied to it, or named after one of its files (emulators name saves after the rom file) */
+function savesOfRom(rom: any, saves: any[] | undefined) {
+  if (!saves?.length) return []
+  const names = new Set<string>([...rom.parts.map((p: any) => stem(p.name)), ...rom.parts.flatMap((p: any) => p.files.map((f: any) => stem(f.archiveEntry || f.relativePath)))])
+  return saves.filter((s) => s.romId === rom.id || names.has(s.baseName))
+}
+
+/** The user's own saves of a game (only a rom's when ROM is given) and those other users shared */
+function GameSaves({ gameId, rom, onAll }: { gameId: number; rom: any; onAll(): void }) {
   const { t } = useTranslation()
   const { data } = useQuery({ queryKey: ['saves', { gameId }], queryFn: () => get<any[]>(`/saves?gameId=${gameId}`) })
   const [open, setOpen] = useState<number | null>(null)
   return (
     <div className="space-y-6">
       <section className="space-y-2">
-        <h3 className="font-medium">{t('more.saves.gameMine')}</h3>
-        <MySaves saves={data} onOpen={setOpen} />
+        <h3 className="font-medium">{rom ? t('more.saves.romMine', { rom: rom.name }) : t('more.saves.gameMine')}</h3>
+        {rom && (
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={onAll}>
+            {t('more.saves.allOfGame')}
+          </Button>
+        )}
+        <MySaves saves={rom ? savesOfRom(rom, data) : data} onOpen={setOpen} />
       </section>
       <section className="space-y-2">
         <h3 className="font-medium">{t('more.saves.gameShared')}</h3>

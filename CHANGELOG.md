@@ -3,6 +3,11 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.108.0 (2026-12-22)
+
+- In a game's page, a rom you have saves for shows a save button in its row. It opens the Saves tab with that rom's
+  saves only, and a link shows every save of the game again.
+
 ## 1.107.0 (2026-12-22)
 
 - The search in Games works as you type, and finds every word you write in any order: "pokemon card" finds

@@ -1448,7 +1448,11 @@
         "STATE_other": "{{count}} savestates",
         "ENTRY_one": "{{count}} card entry",
         "ENTRY_other": "{{count}} card entries"
-      }
+      },
+      "ofRom_one": "1 save of this rom",
+      "ofRom_other": "{{count}} saves of this rom",
+      "romMine": "Your saves of {{rom}}",
+      "allOfGame": "Show every save of the game"
     },
     "sync": {
       "title": "External sources synchronisation",
