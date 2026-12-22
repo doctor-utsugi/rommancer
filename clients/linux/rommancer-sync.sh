@@ -26,7 +26,7 @@
 #                                   so any computer with this script can sync it. Without a command: sync.
 set -u
 # Raised with every change of this client (any change reaches devices: they update by content, not by this)
-CLIENT_VERSION=1.90.0
+CLIENT_VERSION=1.91.0
 # A clock before this date is surely wrong (no battery-backed clock); kept apart from the version, which may run ahead
 CLOCK_MIN=20261001
 # Onion keeps curl (with TLS) and friends outside the default PATH
@@ -254,6 +254,7 @@ cmd_link() {
 
 save_link() {
   printf 'SERVER=%s\nTOKEN=%s\nUSER=%s\n' "$SERVER" "$TOKEN" "${USER_NAME:-}" > "$CONF"; chmod 600 "$CONF"
+  rm -f "$STATE/unlinked"
 }
 
 # One-time token from an installer package: the device registers itself, no code to type
@@ -285,6 +286,16 @@ urlenc() {
 }
 
 need_link() { [ -n "$TOKEN" ] || { say "Not linked. Run: $0 link http://server:port"; exit 2; }; }
+
+# The server no longer knows this console's token (the device was removed, or the server was installed again): the last
+# request was answered 401. It is noted on the card (STATE/unlinked) so the screens ask to log in again instead of
+# saying the server cannot be reached; a request the server accepts clears it
+token_rejected() {
+  IFS="$TAB" read -r rc _ err < "$WORK/last-error" 2>/dev/null
+  [ "${rc:-}" = 22 ] && case "$err" in *" 401"*) return 0 ;; esac
+  return 1
+}
+mark_unlinked() { [ -f "$STATE/unlinked" ] || { date +%s > "$STATE/unlinked"; log "the server rejected this console's token: link it again"; }; }
 
 # Hash with cache keyed by size and mtime; SKIP > 0 hashes without that many leading bytes (rom headers).
 # Saves (SKIP "save") add the inode: a file swapped in with mv (a memory card the server sent) keeps its size
@@ -764,7 +775,10 @@ sync_failed() {
     case "${code:-}" in
       6) why="Cannot find $host (DNS): check the WiFi network" ;;
       35|60) why="Secure connection refused: usually the console's clock ($(date '+%Y-%m-%d %H:%M'))" ;;
-      22) why="$host answered with an error: $(printf '%s' "$err" | sed 's/.*error: //')" ;;
+      22) case "$err" in
+          *" 401"*) why="$(t unlinkedwhy "$host")"; mark_unlinked ;;
+          *) why="$host answered with an error: $(printf '%s' "$err" | sed 's/.*error: //')" ;;
+        esac ;;
       28) why="$host does not answer in time: check the WiFi network" ;;
       *) why="Cannot reach $host: check the WiFi network" ;;
     esac
@@ -827,7 +841,8 @@ hhmm() { date -d "@$1" '+%H:%M' 2>/dev/null || echo "?"; }
 
 # What the screens show now: "ok", "offline" (since offline-since) or "conflicts" (N in conflicts-open)
 sync_state() {
-  if [ -f "$WORK/offline-since" ]; then echo offline
+  if [ -f "$STATE/unlinked" ]; then echo unlinked
+  elif [ -f "$WORK/offline-since" ]; then echo offline
   elif [ "$(cat "$WORK/conflicts-open" 2>/dev/null || echo 0)" -gt 0 ] 2>/dev/null; then echo conflicts
   else echo ok; fi
 }
@@ -838,8 +853,10 @@ state_text() {
     start-got) t s_start_got ;;
     start-offline) t s_start_offline "$off_at" ;;
     start-local) t s_start_local ;;
+    start-unlinked) t s_unlinked ;;
     uploaded) t s_uploaded ;;
     offline) t s_offline "$off_at" ;;
+    unlinked) t s_unlinked ;;
     online) t s_online ;;
     conflicts) t s_conflicts "$n" ;;
   esac
@@ -862,6 +879,7 @@ app_label() {
   [ -f "$DIR/config.json" ] || return 0
   case "$(sync_state)" in
     offline) label="$(t l_offline)" ;;
+    unlinked) label="$(t l_unlinked)" ;;
     conflicts) label="$(t l_conflicts "$(cat "$WORK/conflicts-open")")" ;;
     *) label="Rommancer Sync" ;;
   esac
@@ -1249,11 +1267,19 @@ cmd_daemon() {
     # The web app can ask for a sync now or for roms: a tiny request on every watch tick
     if asked="$(HTTP_MAX=5 http_once GET "$SERVER/api/v1/agent/poll" - - 2>/dev/null)"; then
       date +%s > "$WORK/last-ok"; nfail=0
+      [ -f "$STATE/unlinked" ] && { rm -f "$STATE/unlinked"; state_changed online; }
       [ -f "$WORK/offline-since" ] && { rm -f "$WORK/offline-since"; state_changed online; }
       n="$(printf '%s\n' "$asked" | sed -n "s/^conflicts$TAB//p")"; n="${n:-0}"
       old="$(cat "$WORK/conflicts-open" 2>/dev/null || echo 0)"
       echo "$n" > "$WORK/conflicts-open"
       if [ "$n" -gt "$old" ]; then state_changed conflicts; else app_label; fi
+    elif token_rejected; then
+      # Not offline: the server answers but no longer knows this console. The app's login writes a new token, read
+      # again here without restarting
+      nfail=0; rm -f "$WORK/offline-since" "$WORK/fail-first"
+      [ -f "$STATE/unlinked" ] || { mark_unlinked; state_changed unlinked; }
+      [ -f "$CONF" ] && . "$CONF"
+      SAVE_DIRS=""
     else
       # Offline once two polls in a row failed (a lost packet is not news), dated from the first; not in the first
       # minute and a half after power-on, while the WiFi comes up
@@ -1270,9 +1296,10 @@ cmd_daemon() {
         in_game=1
         how="$(cat "$WORK/game-start" 2>/dev/null)"; rm -f "$WORK/game-start"
         [ -f "$WORK/offline-since" ] && how=offline
+        [ -f "$STATE/unlinked" ] && how=unlinked
         # Read now: the menus change it while the daemon runs
         grep -q "^GAME_MSG=0" "$SETTINGS" 2>/dev/null || case "$how" in
-          got|ok|offline|local) ra_msg "Rommancer: $(state_text "start-$how")" ;;
+          got|ok|offline|local|unlinked) ra_msg "Rommancer: $(state_text "start-$how")" ;;
           *) ra_msg "Rommancer: $(state_text start-ok)" ;;
         esac
       fi
@@ -2249,6 +2276,8 @@ t() {
       gsconflict) echo "Save conflict" ;; decidelater) echo "Decide later (play this console's)" ;; savestate) echo "savestate" ;;
       conflictsline) if [ "$2" = 1 ]; then echo "1 save in conflict"; else echo "$2 saves in conflict"; fi ;;
       offlinesince) echo "Offline since $2" ;;
+      unlinkedline) echo "Not linked to the server any more: log in again" ;;
+      unlinkedwhy) echo "$2 no longer knows this console: open Rommancer Sync and log in again" ;;
       w_roms) echo "Downloading games $2" ;; w_pulls) echo "Sending games to the server $2" ;;
       romswatch) echo "Watch game download" ;; pullswatch) echo "Watch games being sent to the server" ;;
       romsnow) echo "Download the lists' games now" ;;
@@ -2307,10 +2336,11 @@ t() {
       s_start_ok) echo "saves up to date" ;; s_start_got) echo "latest save fetched from the server" ;;
       s_start_local) echo "playing this console's save, not synced with the server" ;; s_uploaded) echo "save stored on the server" ;; s_start_offline) echo "offline since $2. This save may not be the latest" ;;
       s_offline) echo "no connection to the server since $2. Saves stay on the console and go up when the network is back" ;;
-      s_online) echo "connected again, saves synced" ;; s_conflicts) echo "$2 saves in conflict: choose which one counts in the app" ;;
+      s_online) echo "connected again, saves synced" ;;
+      s_unlinked) echo "the server no longer knows this console. Saves stay on it: open Rommancer Sync and log in again" ;; s_conflicts) echo "$2 saves in conflict: choose which one counts in the app" ;;
       clockask) echo "This console does not set its own clock. Rommancer needs the right time to reach the server and date your saves. Set the time from the internet (and wait for it at power-on)?" ;;
       clockon) echo "Turn on (recommended)" ;; later) echo "Not now" ;;
-      l_offline) echo "Rommancer (offline)" ;; l_conflicts) echo "Rommancer ($2 conflicts)" ;;
+      l_offline) echo "Rommancer (offline)" ;; l_unlinked) echo "Rommancer (log in again)" ;; l_conflicts) echo "Rommancer ($2 conflicts)" ;;
       lists) echo "Game lists" ;; listsinfo) echo "$2 lists on this console. A adds or removes one; on leaving, their games download or go." ;;
       nolists) echo "No lists yet. Create them in Rommancer's web app." ;; listsfail) echo "Could not reach the server" ;; back) echo "Back" ;;
       listdrop) echo "Removing \"$2\" deletes $3 games from this console ($4)." ;; listdropup) echo "$2 the server lacks are sent to it first." ;;
@@ -3062,6 +3092,7 @@ setup_status() {
 home_text() {
   if [ -f "$WORK/conflicts" ]; then h_conf="$(grep -c '^conflict' "$WORK/conflicts")"; else h_conf=0; fi
   if [ "$h_conf" -gt 0 ]; then printf '%s%s\n' "$WARN" "$(t conflictsline "$h_conf")"
+  elif [ -f "$STATE/unlinked" ]; then t unlinkedline
   elif [ -f "$WORK/offline-since" ]; then t offlinesince "$(hhmm "$(cat "$WORK/offline-since")")"
   else synced_line; echo; fi
   rs="$(roms_status)"
@@ -3078,6 +3109,8 @@ cmd_setup() {
   # An installer package links by itself with its token
   if [ -z "$TOKEN" ] && [ -f "$DIR/enroll.txt" ] && cmd_enroll > /dev/null 2>&1; then setup_after_link; fi
   [ -n "$SERVER" ] || SERVER="https://"
+  # A token the server rejected is no use: the menu offers to log in again, which links the console anew
+  [ -f "$STATE/unlinked" ] && TOKEN=""
   # Opened while the server fetches roms from this console: that copy's progress first
   [ -n "$TOKEN" ] && watch_pulls
   [ -n "$TOKEN" ] && ask_restart
@@ -3146,7 +3179,7 @@ cmd_unlink() {
   # Another account's lists are not this one's: the deletion of roms in no list starts off and is offered again
   set_setting PRUNE_ROMS 0
   rm -f "$STATE/prune-set" "$STATE/prune-ask" "$STATE/prune-hold" "$STATE/prune-intro" "$STATE/pruned"
-  rm -f "$WORK/offline-since" "$WORK/conflicts-open"; app_label
+  rm -f "$WORK/offline-since" "$WORK/conflicts-open" "$STATE/unlinked"; app_label
   echo "Unlinked"
 }
 

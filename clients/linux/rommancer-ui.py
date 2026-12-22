@@ -72,6 +72,7 @@ TEXTS = {
         "today": "today",
         "never_synced": "Not synced yet",
         "offline_since": "Offline since {t}",
+        "unlinked": "The server no longer knows this console: log in again",
         "conflicts_line": "{n} saves in conflict",
         "conflicts_line1": "1 save in conflict",
         "months": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",
@@ -286,6 +287,10 @@ def write_config(state, server, token, user):
     with open(path, "w", encoding="utf-8") as f:
         f.write(f"SERVER={server}\nTOKEN={token}\nUSER={user}\n")
     os.chmod(path, 0o600)
+    try:
+        os.remove(os.path.join(state, "unlinked"))
+    except OSError:
+        pass
 
 
 # ---------- server ----------
@@ -1315,7 +1320,11 @@ class App:
     # ---------- flows ----------
 
     def linked(self):
-        return bool(self.cfg.get("TOKEN"))
+        # A token the server rejected (rommancer-sync.sh notes it in "unlinked"): the menu offers to log in again
+        return bool(self.cfg.get("TOKEN")) and not self.unlinked()
+
+    def unlinked(self):
+        return os.path.exists(os.path.join(self.state, "unlinked"))
 
     def host(self):
         server = self.cfg.get("SERVER", "")
@@ -2515,7 +2524,8 @@ class App:
                 self.live_on = False
                 action = shown["e"][choice][0] if choice is not None else None
             else:
-                choice = self.menu(T["title"], [f"{T['server']}: {self.server}", T["login"], T["signup"], T["quit"]])
+                sub = (T["unlinked"], WARN) if self.unlinked() else None
+                choice = self.menu(T["title"], [f"{T['server']}: {self.server}", T["login"], T["signup"], T["quit"]], sub=sub)
                 action = [self.edit_server, self.login, self.signup, None][choice] if choice is not None else None
             if action is None:
                 return

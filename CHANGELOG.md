@@ -3,6 +3,13 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.106.0 (2026-12-22)
+
+- A console the server no longer knows (removed from Devices, or linked to a Rommancer installed again since) now
+  says so: "log in again" on its home screen, in its game notes and in the app's name, instead of "no connection to
+  the server". Rommancer Sync opens on the login screen, and once you log in the console syncs again without
+  restarting. Its saves stay on it the whole time.
+
 ## 1.105.0 (2026-10-18)
 
 - The roms folder you pick in the installer goes straight into your library and is scanned, so your games show up
