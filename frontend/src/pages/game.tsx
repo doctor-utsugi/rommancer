@@ -251,9 +251,10 @@ export function GamePage() {
                 <TableHead className="w-8" />
                 <TableHead>{t('common.name')}</TableHead>
                 <TableHead className="w-60">{t('game.flags')}</TableHead>
-                <TableHead className="w-40">{t('game.ra')}</TableHead>
+                <TableHead className="w-32">{t('game.ra')}</TableHead>
                 <TableHead className="w-48">{t('game.files')}</TableHead>
-                <TableHead className="w-28" />
+                {/* Room for all five actions (saves, play, download, add to list, remove) without a horizontal scroll */}
+                <TableHead className="w-48" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -310,7 +311,7 @@ export function GamePage() {
                       </p>
                     ))}
                   </TableCell>
-                  <TableCell className="space-x-1 whitespace-nowrap">
+                  <TableCell className="space-x-1 whitespace-nowrap text-right">
                     {savesOfRom(r, saves).length > 0 && (
                       <Button variant="outline" size="icon-sm" title={t('more.saves.ofRom', { count: savesOfRom(r, saves).length })} onClick={() => { setSavesRom(r); setTab('saves') }}>
                         <Save className="size-4" />

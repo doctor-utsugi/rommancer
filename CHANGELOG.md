@@ -3,6 +3,10 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.111.0 (2026-12-22)
+
+- A game's roms fit the page without a sideways scroll: the buttons of each rom no longer spill out of their column.
+
 ## 1.110.0 (2026-12-22)
 
 - In a game's page, the name of a rom you have saves for is a link to them: it opens the Saves tab with that rom's
