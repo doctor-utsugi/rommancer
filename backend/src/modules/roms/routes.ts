@@ -57,7 +57,9 @@ collectionRouter.get('/games', async (req, res) => {
     .parse(req.query);
   const where: Prisma.GameWhereInput = {};
   if (q.systemId) where.systemId = q.systemId;
-  if (q.q) where.title = { contains: q.q };
+  // Every word, in any order: "pokemon card" finds "Pokemon Trading Card Game"
+  const words = (q.q ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  const titleWords: Prisma.GameWhereInput[] = words.map((w) => ({ title: { contains: w } }));
   if (q.workId) where.workId = q.workId;
   if (q.franchiseId) where.work = { franchiseId: q.franchiseId };
   if (q.lowConfidence) where.groupConfidence = 'low';
@@ -71,7 +73,7 @@ collectionRouter.get('/games', async (req, res) => {
   }
   if (q.status === 'hacks') where.hacks = { some: {} };
   const userId = me(req).id;
-  if (q.favorites) where.AND = [{ roms: { some: { favorites: { some: { userId } } } } }];
+  where.AND = [...titleWords, ...(q.favorites ? [{ roms: { some: { favorites: { some: { userId } } } } }] : [])];
   const [total, games] = await Promise.all([
     prisma.game.count({ where }),
     prisma.game.findMany({

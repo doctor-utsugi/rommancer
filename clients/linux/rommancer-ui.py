@@ -287,10 +287,17 @@ def write_config(state, server, token, user):
     with open(path, "w", encoding="utf-8") as f:
         f.write(f"SERVER={server}\nTOKEN={token}\nUSER={user}\n")
     os.chmod(path, 0o600)
-    try:
-        os.remove(os.path.join(state, "unlinked"))
-    except OSError:
-        pass
+    # A new token is a new device on the server, with no lists yet: every game would be "in no list" and deleted. The
+    # deletion starts off and is offered again, as rommancer-sync.sh does after linking or unlinking
+    settings = os.path.join(state, "settings")
+    kept = [l for l in read_text(settings).splitlines() if not l.startswith("PRUNE_ROMS=")]
+    with open(settings, "w", encoding="utf-8") as f:
+        f.write("\n".join(kept + ["PRUNE_ROMS=0"]) + "\n")
+    for name in ("unlinked", "prune-set", "prune-ask", "prune-hold", "prune-intro"):
+        try:
+            os.remove(os.path.join(state, name))
+        except OSError:
+            pass
 
 
 # ---------- server ----------

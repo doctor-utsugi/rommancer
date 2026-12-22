@@ -3,6 +3,13 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.107.0 (2026-12-22)
+
+- The search in Games works as you type, and finds every word you write in any order: "pokemon card" finds
+  "Pokemon Trading Card Game".
+- Linking a console again (after the server forgot it, or to another server) turns off "Delete games in no list" on
+  it. The server has no lists for that console yet, so every game would have counted as in no list.
+
 ## 1.106.0 (2026-12-22)
 
 - A console the server no longer knows (removed from Devices, or linked to a Rommancer installed again since) now

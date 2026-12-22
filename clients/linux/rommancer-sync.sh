@@ -26,7 +26,7 @@
 #                                   so any computer with this script can sync it. Without a command: sync.
 set -u
 # Raised with every change of this client (any change reaches devices: they update by content, not by this)
-CLIENT_VERSION=1.91.0
+CLIENT_VERSION=1.92.0
 # A clock before this date is surely wrong (no battery-backed clock); kept apart from the version, which may run ahead
 CLOCK_MIN=20261001
 # Onion keeps curl (with TLS) and friends outside the default PATH
@@ -255,6 +255,10 @@ cmd_link() {
 save_link() {
   printf 'SERVER=%s\nTOKEN=%s\nUSER=%s\n' "$SERVER" "$TOKEN" "${USER_NAME:-}" > "$CONF"; chmod 600 "$CONF"
   rm -f "$STATE/unlinked"
+  # A new token is a new device on the server, with no lists yet: every game would be "in no list" and deleted. The
+  # deletion starts off and is offered again, as after unlinking
+  set_setting PRUNE_ROMS 0; PRUNE_ROMS=0
+  rm -f "$STATE/prune-set" "$STATE/prune-ask" "$STATE/prune-hold" "$STATE/prune-intro"
 }
 
 # One-time token from an installer package: the device registers itself, no code to type

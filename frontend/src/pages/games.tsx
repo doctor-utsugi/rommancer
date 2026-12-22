@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -94,6 +94,23 @@ export function GamesPage() {
     setParams(next)
   }
 
+  // The search applies as you type, once the typing pauses (Enter still applies it at once)
+  useEffect(() => {
+    if (q.trim() === (params.get('q') ?? '')) return
+    // Built from the URL as it is then, so a filter changed meanwhile is kept
+    const timer = setTimeout(() => {
+      setParams((prev) => {
+        const next = new URLSearchParams(prev)
+        if (q.trim()) next.set('q', q.trim())
+        else next.delete('q')
+        next.delete('page')
+        return next
+      })
+    }, 300)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the typed text starts it
+  }, [q])
+
   const query = new URLSearchParams({ page: String(page), pageSize: '60', status })
   if (systemId) query.set('systemId', systemId)
   if (params.get('q')) query.set('q', params.get('q')!)
@@ -142,7 +159,7 @@ export function GamesPage() {
         className="mb-4 flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault()
-          set('q', q)
+          set('q', q.trim())
         }}
       >
         <Input className="w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('common.search')} />
