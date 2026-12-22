@@ -173,8 +173,13 @@ export async function romForSave(s: { romId: number | null; gameId: number | nul
     if (r) return r;
   }
   if (s.gameId) {
-    const roms = await prisma.rom.findMany({ where: { gameId: s.gameId, ...withFile }, include });
-    const named = roms.find((r) => r.name.toLowerCase() === s.baseName.toLowerCase());
+    const roms = await prisma.rom.findMany({ where: { gameId: s.gameId, ...withFile }, include: { ...include, parts: { select: { name: true, files: { select: { relativePath: true, archiveEntry: true } } } } } });
+    // Emulators name the save after the rom's file: a rom's name may differ (an upload is named "... [user]")
+    const base = s.baseName.toLowerCase();
+    const stem = (p: string) => path.posix.basename(p).replace(/\.[^.]+$/, '').toLowerCase();
+    const named =
+      roms.find((r) => r.name.toLowerCase() === base) ??
+      roms.find((r) => r.parts.some((p) => stem(p.name) === base || p.files.some((f) => stem(f.archiveEntry || f.relativePath) === base)));
     if (named ?? roms[0]) return named ?? roms[0];
   }
   return prisma.rom.findFirst({ where: { name: s.baseName, ...withFile }, include });

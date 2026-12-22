@@ -3,6 +3,11 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.109.0 (2026-12-22)
+
+- Playing a save in the browser opens the rom it was made with. A save of a rom you uploaded (a translation, a hack)
+  opened another version of the game instead, such as the Japanese original of a Spanish translation.
+
 ## 1.108.0 (2026-12-22)
 
 - In a game's page, a rom you have saves for shows a save button in its row. It opens the Saves tab with that rom's
