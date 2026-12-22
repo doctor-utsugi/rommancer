@@ -3,6 +3,11 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.110.0 (2026-12-22)
+
+- In a game's page, the name of a rom you have saves for is a link to them: it opens the Saves tab with that rom's
+  saves.
+
 ## 1.109.0 (2026-12-22)
 
 - Playing a save in the browser opens the rom it was made with. A save of a rom you uploaded (a translation, a hack)

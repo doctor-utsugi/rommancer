@@ -265,7 +265,13 @@ export function GamePage() {
                       <button type="button" onClick={() => void toggleFavorite(r)} aria-label={t(r.favorite ? 'more.fav.remove' : 'more.fav.add')} title={t(r.favorite ? 'more.fav.remove' : 'more.fav.add')}>
                         <Star className={`size-4 shrink-0 ${r.favorite ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground hover:text-amber-500'}`} />
                       </button>
-                      <span className="truncate">{r.name}</span>
+                      {savesOfRom(r, saves).length > 0 ? (
+                        <button type="button" className="truncate text-left hover:underline" title={t('more.saves.ofRom', { count: savesOfRom(r, saves).length })} onClick={() => { setSavesRom(r); setTab('saves') }}>
+                          {r.name}
+                        </button>
+                      ) : (
+                        <span className="truncate">{r.name}</span>
+                      )}
                     </p>
                     <p className="truncate text-xs text-muted-foreground" title={r.parts.map((p: any) => p.name).join(', ')}>
                       {r.datSource.type} · {r.parts.map((p: any) => `${p.name} (${formatBytes(Number(p.size))})`).join(', ')}
