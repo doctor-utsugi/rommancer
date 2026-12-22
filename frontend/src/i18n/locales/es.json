@@ -1451,8 +1451,9 @@
       },
       "ofRom_one": "1 partida de esta rom",
       "ofRom_other": "{{count}} partidas de esta rom",
-      "romMine": "Tus partidas de {{rom}}",
-      "allOfGame": "Ver todas las partidas del juego"
+      "allOfGame": "Ver todas las partidas del juego",
+      "romFilter": "Rom: {{rom}}",
+      "noSharedGame": "Nadie ha compartido todavía una partida de este juego."
     },
     "sync": {
       "title": "Sincronización de fuentes externas",

@@ -85,8 +85,11 @@ pub fn remove_own_link(root: &Path) -> std::io::Result<()> {
 /// Firmware suggested by the card's folders (the user can pick another when linking)
 pub fn guess_firmware(root: &Path) -> Option<String> {
     let has = |p: &str| root.join(p).exists();
+    // The Analogue Pocket writes this file at the card's root
+    if has("Analogue_Pocket.json") {
+        Some("analogue-pocket".into())
     // NextUI keeps a .tmp_update folder too, so it goes before Onion
-    if has(".system/version.txt") && has("Roms") || has(".userdata/shared/minuisettings.txt") {
+    } else if has(".system/version.txt") && has("Roms") || has(".userdata/shared/minuisettings.txt") {
         Some("nextui".into())
     } else if has("tools") && has("bios") && (has("megadrive") || has("atarilynx") || has("ports")) {
         // ArkOS's EASYROMS partition: the systems' folders straight at the root

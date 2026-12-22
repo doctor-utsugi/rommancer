@@ -66,6 +66,8 @@ export function Journeys({ gameId }: { gameId?: number } = {}) {
   const toggle = (set: Set<string>, key: string) => { const n = new Set(set); if (n.has(key)) n.delete(key); else n.add(key); return n }
   const latest = (list: Journey[]) => list.reduce((m, j) => (j.updatedAt > m ? j.updatedAt : m), list[0].updatedAt)
   const games = [...groups].sort((a, b) => latest(b[1]).localeCompare(latest(a[1])))
+  // Inside a game's page with none of its own yet: what journeys are and how to start one, nothing to search
+  if (gameId && !isPending && !error && !data.length) return <p className="max-w-prose text-sm text-muted-foreground">{t('journeys.explain')} {t('journeys.empty')}</p>
   return <div className="space-y-4">
     <p className="max-w-2xl text-sm text-muted-foreground">{t('journeys.explain')}</p>
     <div className="flex flex-wrap items-center gap-2">

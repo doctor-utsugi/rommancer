@@ -11,7 +11,8 @@ import { HttpError } from '../../lib/http.js';
  * gcraw: a GameCube card image (Dolphin .raw); gci: one GameCube save per file (Dolphin's GCI folders); ps2card: a PS2
  * card image (PCSX2 .ps2); pspdir: a PSP save folder (PPSSPP); ctrdir: a 3DS game's save folder (Azahar), as a tar
  */
-export type SaveFormat = 'raw' | 'ps1card' | 'ps1gme' | 'ps1vmp' | 'gcraw' | 'gci' | 'ps2card' | 'pspdir' | 'ctrdir';
+// pocket: saves of Analogue Pocket cores not known to match another emulator's (kept, shared among Pockets only)
+export type SaveFormat = 'raw' | 'ps1card' | 'ps1gme' | 'ps1vmp' | 'gcraw' | 'gci' | 'ps2card' | 'pspdir' | 'ctrdir' | 'pocket';
 
 const PS1_SIZE = 0x20000;
 const GME_HEADER = 3904;

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -481,7 +481,6 @@ export function GamePage() {
         {can('saves') && (
           <TabsContent value="saves">
             <GameSaves gameId={g.id} rom={savesRom} onAll={() => setSavesRom(null)} />
-            <section className="mt-6 space-y-3"><h3 className="font-medium">{t('journeys.title')}</h3><Journeys gameId={g.id} /></section>
           </TabsContent>
         )}
       </Tabs>
@@ -674,26 +673,48 @@ function savesOfRom(rom: any, saves: any[] | undefined) {
   return saves.filter((s) => s.romId === rom.id || names.has(s.baseName))
 }
 
-/** The user's own saves of a game (only a rom's when ROM is given) and those other users shared */
+/** A block of the Saves tab: a heading that reads as one, with room above it and a rule between blocks */
+function SavesSection({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="space-y-3 border-t pt-6 first:border-t-0 first:pt-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h3 className="text-base font-semibold">{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** The user's own saves of a game (only a rom's when ROM is given), those other users shared, and its journeys */
 function GameSaves({ gameId, rom, onAll }: { gameId: number; rom: any; onAll(): void }) {
   const { t } = useTranslation()
   const { data } = useQuery({ queryKey: ['saves', { gameId }], queryFn: () => get<any[]>(`/saves?gameId=${gameId}`) })
   const [open, setOpen] = useState<number | null>(null)
   return (
-    <div className="space-y-6">
-      <section className="space-y-2">
-        <h3 className="font-medium">{rom ? t('more.saves.romMine', { rom: rom.name }) : t('more.saves.gameMine')}</h3>
-        {rom && (
-          <Button variant="link" size="sm" className="h-auto p-0" onClick={onAll}>
-            {t('more.saves.allOfGame')}
-          </Button>
-        )}
+    <div className="space-y-8">
+      <SavesSection
+        title={t('more.saves.gameMine')}
+        aside={
+          rom && (
+            // The rom the list is narrowed to, as a filter that clears in place
+            <Badge variant="secondary" className="h-7 max-w-full gap-1 pr-1 font-normal">
+              <span className="truncate">{t('more.saves.romFilter', { rom: rom.name })}</span>
+              <button type="button" className="rounded-full p-0.5 hover:bg-foreground/10" aria-label={t('more.saves.allOfGame')} title={t('more.saves.allOfGame')} onClick={onAll}>
+                <X className="size-3.5" />
+              </button>
+            </Badge>
+          )
+        }
+      >
         <MySaves saves={rom ? savesOfRom(rom, data) : data} onOpen={setOpen} />
-      </section>
-      <section className="space-y-2">
-        <h3 className="font-medium">{t('more.saves.gameShared')}</h3>
+      </SavesSection>
+      <SavesSection title={t('more.saves.gameShared')}>
         <SharedSaves gameId={gameId} />
-      </section>
+      </SavesSection>
+      <SavesSection title={t('journeys.title')}>
+        <Journeys gameId={gameId} />
+      </SavesSection>
       {open && <VersionsDialog saveId={open} onClose={() => setOpen(null)} />}
     </div>
   )

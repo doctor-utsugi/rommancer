@@ -1312,7 +1312,7 @@ function ProgressBox({ p }: { p?: Progress }) {
   )
 }
 
-const CONSOLE_FOR: Record<string, string> = { 'nds-twilight': 'Nintendo DS', onion: 'Miyoo Mini Plus', 'gba-flashcart': 'Game Boy Advance' }
+const CONSOLE_FOR: Record<string, string> = { 'nds-twilight': 'Nintendo DS', onion: 'Miyoo Mini Plus', 'gba-flashcart': 'Game Boy Advance', 'analogue-pocket': 'Analogue Pocket' }
 const CUSTOM = 'custom'
 // Generic entries go last in the console list
 const GENERIC = ['Other', 'PC']

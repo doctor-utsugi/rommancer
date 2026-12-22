@@ -251,6 +251,18 @@ async function systemsByExtension() {
   return extSystems;
 }
 
+/**
+ * The system folder a path under the roms folder is in: the first folder, or a deeper one the firmware names
+ * (the Analogue Pocket's "snes/common")
+ */
+function systemFolder(layout: DeviceLayout, afterRoms: string) {
+  const deep = Object.values(layout.systemMap)
+    .map((v) => v.folder)
+    .filter((f) => f.includes('/') && afterRoms.startsWith(`${f}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  return deep ?? afterRoms.split('/')[0];
+}
+
 /** A rom's system on a device: its folder, the card's only system when the extension fits, or the extension */
 async function systemOf(layout: DeviceLayout, folder: string, romPath: string): Promise<string | null> {
   const byFolder = Object.entries(layout.systemMap).find(([, v]) => v.folder === folder && v.folder !== '')?.[0];
@@ -399,7 +411,7 @@ async function romContext(device: AgentDevice, romPath: string) {
   const rel = romPath.startsWith(root + '/') ? romPath.slice(root.length + 1) : romPath;
   const romsRoot = layout.romsRoot.replace(/\/+$/, '');
   const afterRoms = rel.startsWith(romsRoot + '/') ? rel.slice(romsRoot.length + 1) : rel;
-  const folder = afterRoms.split('/')[0];
+  const folder = systemFolder(layout, afterRoms);
   let slug = await systemOf(layout, folder, romPath);
   const baseName = path.posix.basename(romPath).replace(/\.[^.]+$/, '');
   if (!slug) {
@@ -637,7 +649,7 @@ async function storeInventory(device: AgentDevice, scanned: { path: string; hash
   const systemsOf = new Map<string, string | null>();
   const launched = launcherOf(device)?.roms ?? {};
   for (const r of roms) {
-    const folder = r.path.startsWith(base) ? r.path.slice(base.length).split('/')[0] : '';
+    const folder = r.path.startsWith(base) ? systemFolder(layout, r.path.slice(base.length)) : '';
     systemsOf.set(r.path, launched[r.path]?.system ?? (await systemOf(layout, folder, r.path)));
   }
   // No hash or no match (big files go unhashed; .chd, .cso and .rvz never hash like the dump in a database):
@@ -659,7 +671,7 @@ async function storeInventory(device: AgentDevice, scanned: { path: string; hash
   // Names from other sets ("The Legend of Zelda - ...", "Kirby - Mass Attack", "Sonic CD (USA)" for Redump's
   // "Sonic CD (USA) (RE125)"): the title without regions or tags, within the folder's system, when it means one game.
   // Translations and hacks are other games and stay unidentified
-  const folderOf = (p: string) => (p.startsWith(base) ? p.slice(base.length).split('/')[0] : '');
+  const folderOf = (p: string) => (p.startsWith(base) ? systemFolder(layout, p.slice(base.length)) : '');
   const titleSystems = [...new Set(roms.filter((r) => !r.hashes.some((h) => known.has(h))).map((r) => systemsOf.get(r.path) ?? byFolder.get(folderOf(r.path))).filter((x): x is string => !!x))];
   const titles = new Map<string, Map<string, Set<number>>>();
   for (const slug of titleSystems) titles.set(slug, await titleIndex(slug));
@@ -688,7 +700,7 @@ async function storeInventory(device: AgentDevice, scanned: { path: string; hash
   const rows = [];
   const probe: string[] = [];
   for (const r of roms) {
-    const folder = r.path.startsWith(base) ? r.path.slice(base.length).split('/')[0] : '';
+    const folder = r.path.startsWith(base) ? systemFolder(layout, r.path.slice(base.length)) : '';
     const named = romFile(r, folder);
     const exact = r.hashes.map((h) => known.get(h)).find(Boolean) ?? (named ? nameHit(r, folder) : undefined);
     const header = exact ? null : await headerHit(r);

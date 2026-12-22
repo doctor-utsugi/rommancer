@@ -338,7 +338,7 @@ impl<'a> Engine<'a> {
 
         let mut request = String::new();
         let mut rom_hashes: HashMap<String, String> = HashMap::new();
-        // Roms: <roms>/<system>/<file>
+        // Roms: <roms>/<system>/<file> (or <roms>/<system>/common/<file>)
         let mut roms = Vec::new();
         // Flashcart cards: roms in any folder of the card
         let deep = roots.iter().any(|r| r.len() >= 2 && r[0] == "scan" && r[1] == "deep");
@@ -351,10 +351,13 @@ impl<'a> Engine<'a> {
                 if !sys.file_type().map(|t| t.is_dir()).unwrap_or(false) || sys.file_name().to_string_lossy().starts_with('.') {
                     continue;
                 }
-                for f in fs::read_dir(sys.path()).into_iter().flatten().flatten() {
-                    let name = f.file_name().to_string_lossy().to_string();
-                    if f.file_type().map(|t| t.is_file()).unwrap_or(false) && is_rom(&name, &exts) && !name.contains('\t') {
-                        roms.push(f.path());
+                // The Analogue Pocket keeps each platform's roms one level down, in Assets/<platform>/common
+                for dir in [sys.path(), sys.path().join("common")] {
+                    for f in fs::read_dir(dir).into_iter().flatten().flatten() {
+                        let name = f.file_name().to_string_lossy().to_string();
+                        if f.file_type().map(|t| t.is_file()).unwrap_or(false) && is_rom(&name, &exts) && !name.contains('\t') {
+                            roms.push(f.path());
+                        }
                     }
                 }
             }

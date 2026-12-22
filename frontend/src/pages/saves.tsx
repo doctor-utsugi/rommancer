@@ -588,7 +588,7 @@ export function SharedSaves({ gameId }: { gameId?: number }) {
         </div>
       )}
       {!list?.length ? (
-        <Empty>{t('more.saves.noShared')}</Empty>
+        gameId ? <p className="text-sm text-muted-foreground">{t('more.saves.noSharedGame')}</p> : <Empty>{t('more.saves.noShared')}</Empty>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((v) => (

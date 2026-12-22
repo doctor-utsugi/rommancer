@@ -109,7 +109,7 @@ export interface EmulatorSeed {
   slug: string;
   name: string;
   core?: string;
-  saveFormat?: 'raw' | 'ps1card' | 'ps1gme' | 'ps1vmp' | 'gcraw' | 'gci' | 'ps2card' | 'pspdir' | 'ctrdir';
+  saveFormat?: 'raw' | 'ps1card' | 'ps1gme' | 'ps1vmp' | 'gcraw' | 'gci' | 'ps2card' | 'pspdir' | 'ctrdir' | 'pocket';
   saveExt: string;
   stateExt?: string;
 }
@@ -164,6 +164,16 @@ export const emulators: EmulatorSeed[] = [
   { slug: 'mgba', name: 'mGBA (standalone)', saveExt: '.sav', stateExt: '.ss0' },
   // The cartridge itself: flashcarts write the raw save next to the rom, no savestates
   { slug: 'gba-cart', name: 'GBA cartridge (flashcart)', saveExt: '.sav' },
+  // Analogue Pocket's openFPGA cores: a cartridge save (.sav) is the cartridge's memory as it is, the same as
+  // RetroArch's for these systems, so it syncs with other consoles. Savestates (.sta) only fit the Pocket
+  ...(
+    [
+      ['gb', 'Game Boy'], ['gbc', 'Game Boy Color'], ['gba', 'Game Boy Advance'], ['nes', 'NES'], ['snes', 'SNES'],
+      ['sms', 'Master System'], ['gg', 'Game Gear'],
+    ] as const
+  ).map(([sys, name]): EmulatorSeed => ({ slug: `pocket-${sys}`, name: `Analogue Pocket ${name}`, saveExt: '.sav', stateExt: '.sta' })),
+  // The other cores' saves are not known to match any emulator's: kept on the server for Pocket cards only
+  { slug: 'pocket-core', name: 'Analogue Pocket (other cores)', saveFormat: 'pocket', saveExt: '.sav', stateExt: '.sta' },
   { slug: 'snes9x', name: 'Snes9x (standalone)', saveExt: '.srm', stateExt: '.000' },
   { slug: 'duckstation', name: 'DuckStation', saveFormat: 'ps1card', saveExt: '.mcd', stateExt: '.sav' },
   // Dolphin's GameCube memory cards, standalone or as the RetroArch core: one .gci per save in a "GCI folder"
@@ -318,6 +328,19 @@ export interface FirmwareSeed {
   systemMap: Record<string, { folder: string; emulator: string }>;
 }
 
+// Analogue Pocket: Assets/<platform>/common holds a core's roms and Saves/<platform>/common their saves, named after
+// the rom's file. The platform folders are the cores' own names
+const pocketFolders: Record<string, string> = {
+  gb: 'gb', gbc: 'gbc', gba: 'gba', nes: 'nes', snes: 'snes', sms: 'sms', gg: 'gg', md: 'genesis', pcengine: 'pce', pcenginecd: 'pcecd',
+  wswan: 'wonderswan', wswanc: 'wonderswan', lynx: 'lynx', atari2600: '2600', a7800: '7800', colecovision: 'coleco', intellivision: 'intv',
+  sg1000: 'sg1000', supervision: 'supervision', pokemini: 'poke_mini', channelf: 'channel_f', o2em: 'odyssey2', advision: 'avision',
+  arcadia: 'arcadia', arduboy: 'arduboy', vectrex: 'vectrex',
+};
+const pocketCompatible = new Set(['gb', 'gbc', 'gba', 'nes', 'snes', 'sms', 'gg']);
+const pocketMap = Object.fromEntries(
+  Object.entries(pocketFolders).map(([slug, folder]) => [slug, { folder: `${folder}/common`, emulator: pocketCompatible.has(slug) ? `pocket-${slug}` : 'pocket-core' }]),
+);
+
 export const firmwares: FirmwareSeed[] = [
   { slug: 'rocknix', name: 'ROCKNIX', romsRoot: 'roms', savesRoot: 'roms', statesRoot: 'roms', biosRoot: 'roms/bios', savesLayout: 'rom', systemMap: map(batoceraFolders) },
   { slug: 'knulli', name: 'Knulli', romsRoot: 'roms', savesRoot: 'saves', statesRoot: 'saves', biosRoot: 'bios', savesLayout: 'system', systemMap: map(batoceraFolders) },
@@ -334,6 +357,8 @@ export const firmwares: FirmwareSeed[] = [
   // GBA flashcarts (SuperCard, EZ-Flash...): roms anywhere on the card, each .sav next to its rom
   { slug: 'gba-flashcart', name: 'GBA flashcart (SuperCard, EZ-Flash…)', romsRoot: '', savesRoot: '', statesRoot: '', biosRoot: '', savesLayout: 'beside', systemMap: map({ gba: '' }, { gba: 'gba-cart' }) },
   { slug: 'esde-desktop', name: 'ES-DE (escritorio)', romsRoot: 'ROMs', savesRoot: 'saves', statesRoot: 'states', biosRoot: 'bios', savesLayout: 'flat', systemMap: map(esdeFolders) },
+  // SD card synced from a computer (the Pocket has no network)
+  { slug: 'analogue-pocket', name: 'Analogue Pocket (openFPGA)', romsRoot: 'Assets', savesRoot: 'Saves', statesRoot: 'Memories/Save States', biosRoot: 'Assets', savesLayout: 'system', systemMap: pocketMap },
 ];
 
 // wifiBands: what the WiFi chip can use (none | 2.4 | dual); left out when not known. Clients report their own.
@@ -348,6 +373,7 @@ export const consoles: { name: string; manufacturer: string; formFactor: string;
   { name: 'Anbernic RG35XX H', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },
   { name: 'Anbernic RG35XX SP', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },
   { name: 'Anbernic RG40XX V', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },
+  { name: 'Analogue Pocket', manufacturer: 'Analogue', formFactor: 'handheld', wifiBands: 'none' },
   { name: 'Anbernic RG40XX H', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },
   { name: 'Anbernic RG28XX', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'none' },
   { name: 'Anbernic RG353V', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },

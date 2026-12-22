@@ -1451,8 +1451,9 @@
       },
       "ofRom_one": "1 save of this rom",
       "ofRom_other": "{{count}} saves of this rom",
-      "romMine": "Your saves of {{rom}}",
-      "allOfGame": "Show every save of the game"
+      "allOfGame": "Show every save of the game",
+      "romFilter": "Rom: {{rom}}",
+      "noSharedGame": "Nobody has shared a save of this game yet."
     },
     "sync": {
       "title": "External sources synchronisation",

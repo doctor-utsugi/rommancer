@@ -3,6 +3,16 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.112.0 (2026-12-22)
+
+- The Analogue Pocket syncs from the desktop app: plug its SD card into the computer and the app recognises it. Its
+  roms in `Assets/<platform>/common` count as the console's games. Game Boy, Game Boy Color, Game Boy Advance, NES,
+  SNES, Master System and Game Gear saves sync with your other consoles. Saves of the other cores, and savestates,
+  are kept on the server with their history and go back to a Pocket only. Nothing on the card is deleted.
+- Desktop app 0.13.0, needed for the Pocket.
+- A game's Saves tab reads in three clear blocks: your saves, saves other users shared, and journeys. A rom chosen
+  from the Roms tab shows as a filter you can clear, and empty blocks take one line instead of a large box.
+
 ## 1.111.0 (2026-12-22)
 
 - A game's roms fit the page without a sideways scroll: the buttons of each rom no longer spill out of their column.
