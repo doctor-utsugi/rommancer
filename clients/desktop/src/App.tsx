@@ -145,6 +145,8 @@ function friendly(e: unknown) {
   return m.length > 140 ? t('errOther') : m
 }
 
+const sendFailed = (e: unknown) => (/\b403\b/.test(String(e)) ? t('errUpload') : friendly(e))
+
 /** A device's sync goes with its own token: a 401 there is about its link, not the user's session */
 const linkLost = (r: Finished | undefined) => !!r && !r.ok && /\b401\b/.test(r.message)
 
@@ -1510,13 +1512,19 @@ function Summary({ deviceId, onSend, refreshKey, busy }: { deviceId: number; onS
   const [inv, setInv] = useState<Inventory | null>(null)
   const [error, setError] = useState('')
   useEffect(() => void api<Inventory>('GET', `/devices/${deviceId}/inventory`).then(setInv, (e) => setError(friendly(e))), [deviceId, refreshKey])
+  const [sendError, setSendError] = useState('')
   if (error) return <p className="error">{error}</p>
   if (!inv) return <p className="muted">…</p>
   if (!inv.inventoryAt) return <p className="muted">{t(busy ? 'noInventoryBusy' : 'noInventory')}</p>
   const s = inv.summary
   const send = async () => {
-    await api('POST', `/devices/${deviceId}/pull`, { identified: true })
-    onSend()
+    setSendError('')
+    try {
+      await api('POST', `/devices/${deviceId}/pull`, { identified: true })
+      onSend()
+    } catch (e) {
+      setSendError(sendFailed(e))
+    }
   }
   // While a sync runs, its progress says what is being sent; the offer to send comes back when it ends
   return (
@@ -1531,6 +1539,7 @@ function Summary({ deviceId, onSend, refreshKey, busy }: { deviceId: number; onS
               {t('sendMissing')}
             </button>
           )}
+          {sendError && <p className="error">{sendError}</p>}
           {s.waiting > 0 && <p className="muted small">{t('sendQueued', { n: s.waiting })}</p>}
         </>
       ) : (
@@ -1993,6 +2002,7 @@ function Games({ deviceId, refreshKey, onSend }: { deviceId: number; refreshKey:
   const [system, setSystem] = useState('')
   const [show, setShow] = useState<'all' | 'new' | 'unidentified' | 'onServer'>('all')
   const [error, setError] = useState('')
+  const [sendError, setSendError] = useState('')
   const load = useCallback(() => void api<typeof data>('GET', `/devices/${deviceId}/inventory`).then(setData, (e) => setError(friendly(e))), [deviceId])
   useEffect(load, [load, refreshKey])
   const items = data?.items ?? []
@@ -2008,9 +2018,14 @@ function Games({ deviceId, refreshKey, onSend }: { deviceId: number; refreshKey:
       (!needle || `${i.name} ${i.gameTitle ?? ''}`.toLowerCase().includes(needle)),
   )
   const send = async (path: string) => {
-    await api('POST', `/devices/${deviceId}/pull`, { paths: [path] })
-    load()
-    onSend()
+    setSendError('')
+    try {
+      await api('POST', `/devices/${deviceId}/pull`, { paths: [path] })
+      load()
+      onSend()
+    } catch (e) {
+      setSendError(sendFailed(e))
+    }
   }
   return (
     <div className="panel">
@@ -2032,6 +2047,7 @@ function Games({ deviceId, refreshKey, onSend }: { deviceId: number; refreshKey:
           <option value="onServer">{t('showOnServer')}</option>
         </select>
       </div>
+      {sendError && <p className="error">{sendError}</p>}
       <div className="games">
         {shown.slice(0, 500).map((i) => (
           <div key={i.id} className="game">

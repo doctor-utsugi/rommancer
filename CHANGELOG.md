@@ -3,6 +3,11 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.116.2 (2026-12-28)
+
+- Desktop app 0.15.2: when a game cannot be sent to the server, the app says why (such as an account without permission
+  to upload) instead of doing nothing.
+
 ## 1.116.1 (2026-12-28)
 
 - Desktop app 0.15.1: when the server no longer has this PC among its devices (deleted, or a server made anew), signing

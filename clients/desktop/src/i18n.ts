@@ -406,6 +406,7 @@ const en = {
   pruneOnConfirm: 'Turn it on? At the next sync, the games in none of {device}\'s lists will be deleted from it (the ones the server lacks are sent first).',
   errOffline: 'The server could not be reached. Check the connection.',
   errAuth: 'Your session expired: sign in again.',
+  errUpload: 'Your account may not send games to the server. An administrator can allow it in Administration, Users: “Upload verified roms”.',
   errLink: 'the server no longer has this device. Link it again.',
   relinkPc: 'Link this PC again',
   errOther: 'Something went wrong.',
