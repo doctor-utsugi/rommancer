@@ -9,6 +9,8 @@ your version and the newest one.
   browse games, settle conflicts and change the settings with the buttons.
 - On the consoles' Rommancer Sync screen, a wrong password asks for it again instead of going back to the menu. SELECT
   goes back to the username.
+- BananaOS no longer needs a restart after installing: its menu reloads by itself when Rommancer Sync closes, and from
+  then on each game fetches its save before it starts.
 - If you installed the BananaOS package of 1.113.0, unzip the new one over it.
 
 ## 1.113.0 (2026-12-28)

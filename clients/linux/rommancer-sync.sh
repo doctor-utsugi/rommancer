@@ -1437,8 +1437,15 @@ banana_hooks() {
     ' "$WORK/systems-own" "$img"
     echo "# rommancer-sync end"
   } > "$WORK/systems.conf" || return 1
-  cmp -s "$WORK/systems.conf" "$conf" && return 0
-  cp "$WORK/systems.conf" "$conf.rommancer-tmp" && mv "$conf.rommancer-tmp" "$conf"
+  if cmp -s "$WORK/systems.conf" "$conf"; then
+    # What the running menu read when it started
+    grep -qsF "\"$1\" game-start" /run/banana/systems.conf && return 0
+  else
+    cp "$WORK/systems.conf" "$conf.rommancer-tmp" && mv "$conf.rommancer-tmp" "$conf" || return 1
+  fi
+  # The menu ends and init starts it again with the new list, as when its language changes; after the game or port, if any
+  killall -INT banana-ui 2>/dev/null
+  return 0
 }
 
 cmd_install() {
@@ -1511,7 +1518,7 @@ cmd_install() {
       if [ -n "$found" ]; then say "Installed: daemon at boot, save fetched before each game and uploaded after it"
       else say "NextUI hooks folder not found: start NextUI once and run install again"; fi ;;
     bananaos)
-      if banana_hooks "$self"; then say "Installed: daemon at boot, save fetched before each game and uploaded after it (from the next start of the console)"
+      if banana_hooks "$self"; then say "Installed: daemon at boot, save fetched before each game and uploaded after it"
       else say "BananaOS's list of systems could not be changed: sync still runs until the console is switched off"; fi ;;
     *) say "No automatic install for $FW yet; run '$self daemon' at startup" ;;
   esac

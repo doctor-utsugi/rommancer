@@ -915,7 +915,7 @@
           "Download the package: it already carries your server and account.",
           "Unzip it at the root of the card's BANANA partition.",
           "On the console, with WiFi on: Ports → Rommancer Sync. It links itself and opens its menu: choose Sync now for the first sync.",
-          "Restart the console: from then on it syncs in the background and fetches each save before its game starts."
+          "Close it: BananaOS's menu reloads by itself, and from then on it syncs in the background and fetches each save before its game starts."
         ]
       },
       "android": {
