@@ -477,6 +477,56 @@ const nextui: Adapter = {
   },
 };
 
+/** BananaOS: everything on the card. One RetroAchievements account for all its emulators, which it hands to each at
+ * launch (retroarch.cfg never holds it); WiFi in wpa_supplicant's format, read at boot */
+const BANANA_ACCOUNTS = 'banana/accounts.conf';
+const BANANA_WIFI = 'banana/wifi.conf';
+const BANANA_RA = 'retroarch/retroarch.cfg';
+const bananaos: Adapter = {
+  backup: [BANANA_ACCOUNTS, BANANA_WIFI, BANANA_RA, 'banana/settings.conf', 'banana/bananad.conf', 'banana/systems.conf', 'retroarch/config/', 'bananads/bananads.conf', 'drastic/config/'],
+  settingsFiles: [BANANA_ACCOUNTS, BANANA_WIFI, BANANA_RA],
+  stateThumbs: true,
+  raMessages: true,
+  apply(want, files) {
+    const notes: string[] = [];
+    const writes = new Map<string, string>();
+    if (want.ra) {
+      // No file until the first-time setup: BananaOS reads whichever keys are there
+      const text = files.get(BANANA_ACCOUNTS) ?? '';
+      const next = setKeys(text, {
+        ra_user: want.ra.username,
+        // The DS emulators log in with the password
+        ...(want.ra.password ? { ra_password: want.ra.password } : {}),
+        ...(want.ra.token ? { ra_retroarch_token: want.ra.token } : keyOf(text, 'ra_user') === want.ra.username ? {} : { ra_retroarch_token: null }),
+      });
+      if (!want.ra.password) notes.push(note('raNoPassword'));
+      if (next !== text) writes.set(BANANA_ACCOUNTS, next);
+    }
+    // Made by BananaOS from its own template at RetroArch's first start: a partial one would take its place
+    const cfg = files.get(BANANA_RA);
+    const keys = raSettings({ ...want, ra: null });
+    if (cfg != null && Object.keys(keys).length) {
+      const next = setRetroArch(cfg, keys);
+      if (next !== cfg) writes.set(BANANA_RA, next);
+    }
+    if (want.wifi.length || want.managed.length) {
+      const text = files.get(BANANA_WIFI) ?? '';
+      // A network set up on the console with the same password stays as it is: its block may ask for WPA3
+      const same = (w: DesiredSettings['wifi'][number]) =>
+        (text.match(/network\s*=\s*\{[\s\S]*?\n\s*\}/g) ?? []).some((b) => b.includes(`ssid="${w.ssid}"`) && !!w.password && b.includes(`psk="${w.password}"`));
+      const nets = want.wifi.filter((w) => !same(w));
+      const kept = new Set(want.wifi.filter(same).map((w) => w.ssid));
+      const managed = want.managed.filter((m) => !kept.has(m));
+      const stale = managed.some((m) => text.includes(`ssid="${m}"`));
+      if (nets.length || stale) {
+        const next = setWpaNetworks(text, nets, managed);
+        if (next !== text) writes.set(BANANA_WIFI, next);
+      }
+    }
+    return { writes, notes };
+  },
+};
+
 const ADAPTERS: Record<string, Adapter> = {
   knulli: batocera(['system/knulli.conf', 'system/batocera.conf'], [
     'system/configs/emulationstation/es_settings.cfg',
@@ -493,6 +543,7 @@ ADAPTERS.rocknix = rocknix;
 ADAPTERS['android-esde'] = android;
 ADAPTERS.arkos = arkos;
 ADAPTERS.nextui = nextui;
+ADAPTERS.bananaos = bananaos;
 
 export const adapterFor = (firmwareSlug: string): Adapter | null => ADAPTERS[firmwareSlug] ?? null;
 export const isAbsolute = (p: string) => p.startsWith('/');

@@ -331,9 +331,10 @@ async function launcherContext(device: AgentDevice, romPath: string) {
 
 /**
  * The standalone PPSSPP's memory stick under the device root, where its firmware puts it: Batocera and Knulli start
- * it with XDG_CONFIG_HOME=/userdata/system/configs, ROCKNIX with its home at /storage (PPSSPP keeps it in its config)
+ * it with XDG_CONFIG_HOME=/userdata/system/configs, ROCKNIX with its home at /storage (PPSSPP keeps it in its config),
+ * BananaOS with XDG_CONFIG_HOME=/data/saves
  */
-const PPSSPP_STICKS: Record<string, string> = { knulli: 'system/configs/ppsspp', batocera: 'system/configs/ppsspp', rocknix: '.config/ppsspp' };
+const PPSSPP_STICKS: Record<string, string> = { knulli: 'system/configs/ppsspp', batocera: 'system/configs/ppsspp', rocknix: '.config/ppsspp', bananaos: 'saves/ppsspp' };
 
 /** A PSP save folder in a memory stick's SAVEDATA (PPSSPP, its RetroArch core), sent as one file: "<path>/" */
 const PSP_SAVE = /(^|\/)PSP\/SAVEDATA\/[^/]+\/$/i;

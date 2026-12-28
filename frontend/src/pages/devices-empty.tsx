@@ -17,7 +17,7 @@ const WAYS: { key: Way; icon: typeof Wifi }[] = [
   { key: 'ssh', icon: Terminal },
 ]
 // Consoles that run the app, in the order people most often have them
-const APP_GUIDES = ['knulli', 'onion', 'arkos', 'nextui', 'android', 'linux']
+const APP_GUIDES = ['knulli', 'onion', 'arkos', 'nextui', 'bananaos', 'android', 'linux']
 // Rows of the comparison and which ways win each
 const COMPARE: { key: string; better: Way[] }[] = [
   { key: 'install', better: ['pc', 'ssh'] },

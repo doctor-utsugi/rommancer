@@ -22,6 +22,7 @@ export function consoleGuides(t: TFunction): Guide[] {
     { key: 'onion', devices: 'Miyoo Mini, Miyoo Mini Plus', downloads: [{ label: 'Onion (.zip)', href: authUrl('/link/package/onion') }] },
     { key: 'arkos', devices: 'Anbernic RG353, RG503, Powkiddy RGB30…', downloads: [{ label: 'ArkOS / dArkOS (.zip)', href: authUrl('/link/package/arkos') }] },
     { key: 'nextui', devices: 'TrimUI Brick, TrimUI Smart Pro, Anbernic H700', downloads: [{ label: 'NextUI (.zip)', href: authUrl('/link/package/nextui') }] },
+    { key: 'bananaos', devices: 'Anbernic RG DS, RG DS Plus', downloads: [{ label: 'BananaOS (.zip)', href: authUrl('/link/package/bananaos') }] },
     { key: 'android', devices: 'AYN Thor, AYN Odin, Retroid Pocket…', downloads: [{ label: 'Android (.apk)', href: '/api/v1/link/android/rommancer-sync.apk' }] },
     {
       key: 'pc',

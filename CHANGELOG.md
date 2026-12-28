@@ -3,6 +3,17 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.113.0 (2026-12-28)
+
+- BananaOS (Anbernic RG DS and RG DS Plus) joins the consoles that run Rommancer Sync. Its package is in Guides &
+  downloads: unzip it on the card's BANANA partition, open Ports > Rommancer Sync once and restart the console. From
+  then on it syncs in the background and fetches each save before its game starts.
+- DS saves sync whichever of its two emulators you play with, and so do GBA saves, which BananaOS keeps in folders of
+  their own. Savestates of DS games stay on the console.
+- Your WiFi networks and RetroAchievements account reach BananaOS too, and the lists' games go to its folders.
+- BananaOS has no Rommancer screen: conflicts and settings are handled in the web app.
+- Desktop app 0.14.0, which recognises a BananaOS card.
+
 ## 1.112.0 (2026-12-22)
 
 - The Analogue Pocket syncs from the desktop app: plug its SD card into the computer and the app recognises it. Its

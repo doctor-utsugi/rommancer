@@ -60,7 +60,14 @@ export function saveDirs(layout: DeviceLayout, slug: string, emu: Emulator, romR
         return root;
     }
   };
-  return { saves: sub(layout.savesRoot, layout.savesLayout), states: sub(layout.statesRoot, layout.statesLayout ?? layout.savesLayout), roms: path.posix.join(layout.romsRoot, folder) };
+  const dirs = { saves: sub(layout.savesRoot, layout.savesLayout), states: sub(layout.statesRoot, layout.statesLayout ?? layout.savesLayout), roms: path.posix.join(layout.romsRoot, folder) };
+  // A system a flat firmware keeps apart; its standalone emulator's states too, never next to the rom
+  const own = layout.savesLayout === 'flat' ? layout.systemMap[slug]?.saves : undefined;
+  if (own) {
+    dirs.saves = path.posix.join(layout.savesRoot, own);
+    if (!emu.core) dirs.states = path.posix.join(layout.statesRoot, own);
+  }
+  return dirs;
 }
 
 /** File name on the device for a save of a kind and slot. */

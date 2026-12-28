@@ -1913,6 +1913,7 @@ function Guides({ server }: { server: string }) {
     { key: 'knulli', devices: 'Anbernic RG40XX, RG35XX, RG406H…', links: [{ label: t('fromWeb'), url: `${base}/guides` }] },
     { key: 'onion', devices: 'Miyoo Mini, Miyoo Mini Plus', links: [{ label: t('fromWeb'), url: `${base}/guides` }] },
     { key: 'arkos', devices: 'Anbernic RG353, RG503, Powkiddy RGB30…', links: [{ label: t('fromWeb'), url: `${base}/guides` }] },
+    { key: 'bananaos', devices: 'Anbernic RG DS, RG DS Plus', links: [{ label: t('fromWeb'), url: `${base}/guides` }] },
     { key: 'android', devices: 'AYN Thor, AYN Odin, Retroid Pocket…', links: [{ label: 'Android (.apk)', url: `${base}/api/v1/link/android/rommancer-sync.apk` }] },
     {
       key: 'pc',

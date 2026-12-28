@@ -9,7 +9,7 @@ j_decode() { printf '%s' "$1" | base64 -d; }
 j_runtime() {
   jprocesses="$(ps -A -o comm= 2>/dev/null)" || jprocesses=""
   if [ -n "$jprocesses" ]; then
-    if printf '%s\n' "$jprocesses" | grep -qiE 'retroarch|minarch|drastic|ppsspp|mupen64|duckstation|retrorun|azahar|citra|lime3ds'; then printf 'running\n'; else printf 'stopped\n'; fi
+    if printf '%s\n' "$jprocesses" | grep -qiE 'retroarch|minarch|drastic|ppsspp|mupen64|duckstation|retrorun|azahar|citra|lime3ds|bananafront|bananads'; then printf 'running\n'; else printf 'stopped\n'; fi
   elif game_running; then printf 'running\n'
   else printf 'unknown\n'; fi
 }

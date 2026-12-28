@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 /// A card linked from its own console keeps the link where that console's client lives
 const CONSOLE_LINKS: &[(&str, &str)] = &[("system/rommancer/.rommancer/config", "knulli"), ("App/RommancerSync/.rommancer/config", "onion")];
+/// BananaOS's; ArkOS and NextUI keep theirs at the same path, so it counts only on a BananaOS card
+const BANANA_LINK: &str = "rommancer/.rommancer/config";
 const OWN_LINK: &str = ".rommancer/config";
 
 #[derive(Serialize, Clone, Debug)]
@@ -54,7 +56,7 @@ fn read_kv(path: &Path) -> Option<std::collections::HashMap<String, String>> {
 
 pub fn read_link(root: &Path) -> Option<Link> {
     let own = root.join(OWN_LINK);
-    let found = std::iter::once((own, false)).chain(CONSOLE_LINKS.iter().map(|(p, _)| (root.join(p), true))).find(|(p, _)| p.is_file())?;
+    let found = std::iter::once((own, false)).chain(CONSOLE_LINKS.iter().map(|(p, _)| (root.join(p), true))).chain(is_bananaos(root).then(|| (root.join(BANANA_LINK), true))).find(|(p, _)| p.is_file())?;
     let kv = read_kv(&found.0)?;
     let token = kv.get("TOKEN").filter(|t| !t.is_empty())?.clone();
     Some(Link {
@@ -82,6 +84,11 @@ pub fn remove_own_link(root: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// BananaOS writes these on its data partition at every start
+fn is_bananaos(root: &Path) -> bool {
+    root.join("banana/systems.conf.default").is_file() || root.join("banana/settings.conf").is_file()
+}
+
 /// Firmware suggested by the card's folders (the user can pick another when linking)
 pub fn guess_firmware(root: &Path) -> Option<String> {
     let has = |p: &str| root.join(p).exists();
@@ -91,6 +98,9 @@ pub fn guess_firmware(root: &Path) -> Option<String> {
     // NextUI keeps a .tmp_update folder too, so it goes before Onion
     } else if has(".system/version.txt") && has("Roms") || has(".userdata/shared/minuisettings.txt") {
         Some("nextui".into())
+    // It has a roms/nds folder too, so it goes before TWiLight Menu++
+    } else if is_bananaos(root) {
+        Some("bananaos".into())
     } else if has("tools") && has("bios") && (has("megadrive") || has("atarilynx") || has("ports")) {
         // ArkOS's EASYROMS partition: the systems' folders straight at the root
         Some("arkos".into())

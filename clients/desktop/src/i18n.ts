@@ -165,6 +165,8 @@ const en = {
   g_knulli_steps: 'Download the package from the web: it already carries your server and account.|Unzip it on the card\'s SHARE partition.|On the console: Tools → Rommancer Sync. It links itself.|It syncs in the background from power-on.',
   g_onion_title: 'Onion (Miyoo Mini)',
   g_onion_steps: 'Download the package from the web: it already carries your server and account.|Unzip it at the root of the SD card.|On the console: Apps → Rommancer Sync. It links itself.',
+  g_bananaos_title: 'BananaOS',
+  g_bananaos_steps: 'Download the package from the web: it already carries your server and account.|Unzip it at the root of the card\'s BANANA partition.|On the console, with WiFi on: Ports → Rommancer Sync. The screen stays dark while it links and syncs.|Restart the console: from then on it syncs by itself.',
   g_android_title: 'Android',
   g_android_steps: 'Download the APK on the console and install it.|Open Rommancer Sync, grant file access and sign in.|Saves go up when you save; the app updates itself.',
   g_pc_title: 'PC app',

@@ -114,7 +114,9 @@ export async function installClient(device: Device & { firmware: Firmware }, ser
     await sftp.mkdir(`${dir}/.rommancer`, true);
     for (const f of ['rommancer-sync.sh', 'journeys.sh', 'local_library.py', 'cacert.pem']) await sftp.put(fs.readFileSync(path.join(CLIENT_DIR, f)), `${dir}/${f}`);
     await sftp.put(Buffer.from(`SERVER=${server}\nTOKEN=${token}\nUSER=\n`), `${dir}/.rommancer/config`);
-    await sftp.chmod(`${dir}/.rommancer/config`, 0o600);
+    // BananaOS's card is exFAT, which has no modes
+    if (device.firmware.slug === 'bananaos') await sftp.chmod(`${dir}/.rommancer/config`, 0o600).catch(() => {});
+    else await sftp.chmod(`${dir}/.rommancer/config`, 0o600);
   } finally {
     await sftp.end();
   }
@@ -122,7 +124,11 @@ export async function installClient(device: Device & { firmware: Firmware }, ser
   const { publicKey } = await serverKey();
   // A key left by an earlier server (or before the key was regenerated) is replaced
   const keys = '~/.ssh/authorized_keys';
-  await sshExec(device, `mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ${keys} && { grep -v rommancer-server ${keys}; echo ${quote(publicKey)}; } > ${keys}.new && mv ${keys}.new ${keys} && chmod 600 ${keys}`, 30_000);
+  // BananaOS makes ~/.ssh at every start from the keys on the card
+  if (device.firmware.slug === 'bananaos') {
+    const card = path.posix.join(device.rootPath, 'banana/ssh/authorized_keys');
+    await sshExec(device, `f=${quote(card)}; mkdir -p "$(dirname "$f")" && touch "$f" && { grep -v rommancer-server "$f"; echo ${quote(publicKey)}; } > "$f.new" && mv "$f.new" "$f" && /usr/libexec/banana/ssh up`, 30_000);
+  } else await sshExec(device, `mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ${keys} && { grep -v rommancer-server ${keys}; echo ${quote(publicKey)}; } > ${keys}.new && mv ${keys}.new ${keys} && chmod 600 ${keys}`, 30_000);
   const script = `${dir}/rommancer-sync.sh`;
   await prisma.device.update({ where: { id: device.id }, data: { clientPath: script } });
   const run = await sshExec(device, `cd ${quote(dir)} && sh rommancer-sync.sh install && sh rommancer-sync.sh sync && (nohup sh rommancer-sync.sh daemon >/dev/null 2>&1 &)`, 10 * 60_000);

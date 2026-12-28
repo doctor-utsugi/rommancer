@@ -247,7 +247,7 @@ type PackageFile = { name: string; content: string | Buffer; mode?: number };
 const ONION_DIR = 'App/RommancerSync';
 
 /** Files of an installer that the user unzips on the device's card or share. */
-const FLAVORS = ['onion', 'knulli', 'arkos', 'nextui'] as const;
+const FLAVORS = ['onion', 'knulli', 'arkos', 'nextui', 'bananaos'] as const;
 
 function packageFiles(flavor: (typeof FLAVORS)[number], server: string, enrollToken: string): PackageFile[] {
   const script = fs.readFileSync(CLIENT_SCRIPT);
@@ -283,6 +283,14 @@ function packageFiles(flavor: (typeof FLAVORS)[number], server: string, enrollTo
   if (flavor === 'nextui') {
     const launch = '#!/bin/sh\ncd /mnt/SDCARD/rommancer || exit 1\n{ [ ! -f enroll.txt ] || sh rommancer-sync.sh enroll; } > last-run.txt 2>&1\nsh rommancer-sync.sh install >> last-run.txt 2>&1\nsh rommancer-sync.sh sync >> last-run.txt 2>&1\n(nohup sh rommancer-sync.sh daemon >/dev/null 2>&1 &)\n';
     return [...common('rommancer'), ...['tg5040', 'tg5050', 'h700'].map((plat) => ({ name: `Tools/${plat}/Rommancer Sync.pak/launch.sh`, content: launch, mode: 0o755 }))];
+  }
+  // BananaOS: unzip on the BANANA partition (/data); the entry in Ports links and installs the boot and game hooks. Its
+  // process group is killed when it ends, so the daemon gets a session of its own
+  if (flavor === 'bananaos') {
+    return [
+      ...common('rommancer'),
+      { name: 'roms/ports/Rommancer Sync.sh', content: '#!/bin/bash\ncd /data/rommancer || exit 1\n{ [ ! -f enroll.txt ] || sh rommancer-sync.sh enroll; } > last-run.txt 2>&1\nsh rommancer-sync.sh install >> last-run.txt 2>&1\nsh rommancer-sync.sh sync >> last-run.txt 2>&1\nsetsid sh rommancer-sync.sh daemon >/dev/null 2>&1 &\nsleep 1\n', mode: 0o755 },
+    ];
   }
   // Knulli/Batocera: unzip on the "share" (/userdata); the port runs once and installs boot and game hooks
   return [

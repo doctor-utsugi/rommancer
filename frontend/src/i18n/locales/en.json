@@ -645,7 +645,7 @@
       "wifiFromComputer": "Want to bring in the networks your computer already knows? Do it from the Rommancer desktop app (a browser cannot read them).",
       "up": "Move up",
       "down": "Move down",
-      "unsupported": "Rommancer does not know where this firmware keeps its configuration yet. For now: Knulli, Batocera, Onion, muOS, ROCKNIX, ArkOS, NextUI and Android.",
+      "unsupported": "Rommancer does not know where this firmware keeps its configuration yet. For now: Knulli, Batocera, Onion, muOS, ROCKNIX, ArkOS, NextUI, BananaOS and Android.",
       "android": "On Android WiFi networks are added from the Rommancer app (\"Add my WiFi networks\"). RetroAchievements goes into RetroArch and PPSSPP: those that keep their configuration in Android/data need Shizuku running on the console (the app explains it).",
       "yourSettings": "Your settings on this console",
       "keep": "Keep my settings up to date (RetroAchievements and WiFi networks)",
@@ -699,7 +699,7 @@
       "before_settings": "when applying your settings",
       "before_restore": "when restoring a copy",
       "note_missing": "not on the console: {{detail}}",
-      "note_raNoPassword": "the RetroAchievements password is missing (Knulli needs it)",
+      "note_raNoPassword": "the RetroAchievements password is missing (Knulli and BananaOS need it)",
       "note_wifiFull": "only 3 named networks fit; left out: {{detail}}",
       "note_wifiInternal": "WiFi lives in the console's internal memory: its app or SSH sets it, not the card",
       "note_copyGone": "the copy to restore no longer exists",
@@ -907,6 +907,15 @@
           "Unzip it at the root of the SD card.",
           "Turn WiFi on in NextUI's settings.",
           "On the console: Tools → Rommancer Sync. It links itself and syncs in the background from then on."
+        ]
+      },
+      "bananaos": {
+        "title": "BananaOS",
+        "steps": [
+          "Download the package: it already carries your server and account.",
+          "Unzip it at the root of the card's BANANA partition.",
+          "On the console, with WiFi on: Ports → Rommancer Sync. It links itself and does the first sync; the screen stays dark meanwhile.",
+          "Restart the console: from then on it syncs in the background and fetches each save before its game starts."
         ]
       },
       "android": {

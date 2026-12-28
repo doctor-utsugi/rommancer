@@ -151,6 +151,8 @@ export const emulators: EmulatorSeed[] = [
   { slug: 'ra-pokemini', name: 'RetroArch PokeMini', core: 'PokeMini', saveExt: '.srm', stateExt: '.state' },
   { slug: 'ra-beetle-vb', name: 'RetroArch Beetle VB', core: 'Beetle VB', saveExt: '.srm', stateExt: '.state' },
   { slug: 'ra-beetle-ngp', name: 'RetroArch Beetle NeoPop', core: 'Beetle NeoPop', saveExt: '.srm', stateExt: '.state' },
+  { slug: 'ra-race', name: 'RetroArch RACE', core: 'RACE', saveExt: '.ngf', stateExt: '.state' },
+  { slug: 'ra-vice-x64sc', name: 'RetroArch VICE x64sc', core: 'VICE x64sc', saveExt: '.srm', stateExt: '.state' },
   { slug: 'ra-picodrive', name: 'RetroArch PicoDrive', core: 'PicoDrive', saveExt: '.srm', stateExt: '.state' },
   { slug: 'ra-px68k', name: 'RetroArch PX68k', core: 'PX68k', saveExt: '.srm', stateExt: '.state' },
   { slug: 'ra-fuse', name: 'RetroArch Fuse', core: 'Fuse', saveExt: '.srm', stateExt: '.state' },
@@ -186,6 +188,8 @@ export const emulators: EmulatorSeed[] = [
   { slug: 'pcsx2', name: 'PCSX2', saveFormat: 'ps2card', saveExt: '.ps2', stateExt: '.p2s' },
   { slug: 'ppsspp', name: 'PPSSPP', saveFormat: 'pspdir', saveExt: '.bin', stateExt: '.ppst' },
   { slug: 'melonds', name: 'melonDS (standalone)', saveExt: '.sav', stateExt: '.ml1' },
+  // BananaOS's DS save, the same for both its emulators; their savestates are each one's own and stay on the console
+  { slug: 'bananads', name: 'BananaDS / SuperDrastic (BananaOS)', saveExt: '.sav' },
   // A 3DS game's save folder, found by the rom's title id (see ctrSavePath in saves/agent.ts)
   { slug: 'azahar', name: 'Azahar (standalone)', saveFormat: 'ctrdir', saveExt: '' },
   { slug: 'drastic', name: 'DraStic', saveExt: '.dsv', stateExt: '.dst' },
@@ -317,6 +321,21 @@ const onionFolders = {
   neogeocd: 'NEOCD', '3do': 'PANASONIC', videopacplus: 'VIDEOPAC',
 };
 
+// BananaOS: the "folder" (or the id) of each system in its /etc/banana/systems.conf, and the core its run line names
+const bananaFolders = {
+  nes: 'nes', fds: 'fds', snes: 'snes', gb: 'gb', gbc: 'gbc', gba: 'gba', n64: 'n64', nds: 'nds', sms: 'mastersystem', gg: 'gamegear', md: 'megadrive',
+  psx: 'psx', psp: 'psp', fbneo: 'arcade', lynx: 'atarilynx', a7800: 'atari7800', atari2600: 'atari2600', atari5200: 'atari5200', atari800: 'atari800',
+  wswan: 'wonderswan', wswanc: 'wonderswancolor', colecovision: 'coleco', c64: 'c64', vectrex: 'vectrex', o2em: 'odyssey', intellivision: 'intellivision',
+  pcengine: 'pcengine', pcenginecd: 'pcenginecd', pokemini: 'pokemini', virtualboy: 'virtualboy', ngp: 'ngp', ngpc: 'ngpc', sega32x: 'sega32x', segacd: 'megacd',
+  sg1000: 'sg-1000', zxspectrum: 'zxspectrum', arduboy: 'arduboy', dreamcast: 'dreamcast',
+};
+const bananaMap: FirmwareSeed['systemMap'] = map(bananaFolders, {
+  gba: 'ra-gpsp', nds: 'bananads', sms: 'ra-picodrive', gg: 'ra-picodrive', md: 'ra-picodrive', segacd: 'ra-picodrive', sg1000: 'ra-picodrive',
+  atari5200: 'ra-atari800', c64: 'ra-vice-x64sc', ngp: 'ra-race', ngpc: 'ra-race',
+});
+// Every other system's saves share one folder; these two have their own in it
+for (const slug of ['gba', 'nds']) bananaMap[slug].saves = slug;
+
 export interface FirmwareSeed {
   slug: string;
   name: string;
@@ -325,7 +344,8 @@ export interface FirmwareSeed {
   statesRoot: string;
   biosRoot: string;
   savesLayout: 'flat' | 'system' | 'core' | 'rom' | 'rom-core' | 'rom-saves' | 'beside' | 'minui';
-  systemMap: Record<string, { folder: string; emulator: string }>;
+  /** SAVES: the system's own folder in savesRoot, where a "flat" firmware keeps it apart from the rest */
+  systemMap: Record<string, { folder: string; emulator: string; saves?: string }>;
 }
 
 // Analogue Pocket: Assets/<platform>/common holds a core's roms and Saves/<platform>/common their saves, named after
@@ -350,6 +370,8 @@ export const firmwares: FirmwareSeed[] = [
   { slug: 'arkos', name: 'ArkOS / dArkOS', romsRoot: '', savesRoot: '', statesRoot: '', biosRoot: 'bios', savesLayout: 'rom', systemMap: map(arkosFolders) },
   { slug: 'nextui', name: 'NextUI', romsRoot: 'Roms', savesRoot: 'Saves', statesRoot: '.userdata/shared', biosRoot: 'Bios', savesLayout: 'minui', systemMap: nextuiMap },
   { slug: 'onion', name: 'Onion OS', romsRoot: 'Roms', savesRoot: 'Saves/CurrentProfile/saves', statesRoot: 'Saves/CurrentProfile/states', biosRoot: 'BIOS', savesLayout: 'core', systemMap: map(onionFolders) },
+  // Its savestates go in a folder per core (see FIRMWARE_STATES in devices/sink.ts)
+  { slug: 'bananaos', name: 'BananaOS', romsRoot: 'roms', savesRoot: 'saves', statesRoot: 'states', biosRoot: 'bios', savesLayout: 'flat', systemMap: bananaMap },
   { slug: 'android-esde', name: 'Android (ES-DE + RetroArch)', romsRoot: 'ROMs', savesRoot: 'RetroArch/saves', statesRoot: 'RetroArch/states', biosRoot: 'RetroArch/system', savesLayout: 'flat', systemMap: map(esdeFolders, { psx: 'duckstation', gba: 'ra-mgba', nds: 'melonds' }) },
   { slug: 'retroarch-desktop', name: 'RetroArch (Windows/Linux/macOS)', romsRoot: 'roms', savesRoot: 'saves', statesRoot: 'states', biosRoot: 'system', savesLayout: 'flat', systemMap: map(esdeFolders) },
   // SD card synced from a PC (no network on the console): TWiLight Menu++ keeps saves in a "saves" folder next to the roms
@@ -377,6 +399,8 @@ export const consoles: { name: string; manufacturer: string; formFactor: string;
   { name: 'Anbernic RG40XX H', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },
   { name: 'Anbernic RG28XX', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'none' },
   { name: 'Anbernic RG353V', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },
+  { name: 'Anbernic RG DS', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },
+  { name: 'Anbernic RG DS Plus', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },
   { name: 'Anbernic RG406H', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },
   { name: 'Anbernic RG556', manufacturer: 'Anbernic', formFactor: 'handheld', wifiBands: 'dual' },
   { name: 'Miyoo Mini', manufacturer: 'Miyoo', formFactor: 'handheld', wifiBands: 'none' },

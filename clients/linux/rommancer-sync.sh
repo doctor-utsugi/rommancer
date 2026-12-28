@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rommancer Sync for Linux handhelds (Onion, muOS, Knulli, Batocera, ROCKNIX, ArkOS, NextUI) and PCs.
+# Rommancer Sync for Linux handhelds (Onion, muOS, Knulli, Batocera, ROCKNIX, ArkOS, NextUI, BananaOS) and PCs.
 # POSIX sh for busybox: needs curl or wget, sha1sum and base64.
 #
 #   rommancer-sync.sh link SERVER   pair this device (shows a code to approve in the web app)
@@ -7,7 +7,7 @@
 #   rommancer-sync.sh sync          one sync pass
 #   rommancer-sync.sh daemon        sync whenever a save changes, and every few minutes
 #   rommancer-sync.sh setup         on-screen setup with the gamepad (Onion)
-#   rommancer-sync.sh install       start the daemon at boot and sync around each game (Knulli, Batocera, ArkOS, NextUI)
+#   rommancer-sync.sh install       start the daemon at boot and sync around each game (Knulli, Batocera, ArkOS, NextUI, BananaOS)
 #   rommancer-sync.sh update        fetch a newer client from the server (the daemon does it by itself)
 #   rommancer-sync.sh roms          download the roms of the lists assigned to this device
 #   rommancer-sync.sh browse-systems | browse-games SLUG|- OFFSET QUERY [LIMIT [new|all]] | browse-check FILE | browse-add FILE | browse-get
@@ -26,7 +26,7 @@
 #                                   so any computer with this script can sync it. Without a command: sync.
 set -u
 # Raised with every change of this client (any change reaches devices: they update by content, not by this)
-CLIENT_VERSION=1.92.0
+CLIENT_VERSION=1.93.0
 # A clock before this date is surely wrong (no battery-backed clock); kept apart from the version, which may run ahead
 CLOCK_MIN=20261001
 # Onion keeps curl (with TLS) and friends outside the default PATH
@@ -161,6 +161,10 @@ fix_clock() {
 
 # ---------- detection ----------
 
+# BananaOS: its own programs, there on no other firmware
+BANANA=/usr/libexec/banana
+BANANA_RA=/data/retroarch/retroarch.cfg
+
 detect() {
   FW=""; ROOT=""; MODEL=""
   # NextUI also has the .tmp_update folder Onion is told by
@@ -183,6 +187,9 @@ detect() {
   elif [ -d /userdata/system ]; then
     ROOT=/userdata
     if [ -d /usr/share/knulli ] || grep -qi knulli /etc/issue 2>/dev/null; then FW=knulli; else FW=batocera; fi
+  elif grep -qs '^ID=bananaos' /etc/os-release; then
+    FW=bananaos; ROOT=/data
+    case "$("$BANANA/board" 2>/dev/null)" in rgds-plus) MODEL="Anbernic RG DS Plus" ;; rgds) MODEL="Anbernic RG DS" ;; esac
   elif grep -qi rocknix /etc/os-release 2>/dev/null; then
     FW=rocknix; ROOT=/storage
   else
@@ -580,7 +587,7 @@ nested_lines() {
 info_dirs() {
   [ -n "${ROOT:-}" ] || detect
   for c in "${ROOT%/}/RetroArch/.retroarch/retroarch.cfg" /userdata/system/configs/retroarch/retroarchcustom.cfg /storage/.config/retroarch/retroarch.cfg \
-    /opt/muos/share/info/config/retroarch.cfg /home/ark/.config/retroarch/retroarch.cfg "${HOME:-/root}/.config/retroarch/retroarch.cfg"; do
+    /opt/muos/share/info/config/retroarch.cfg /home/ark/.config/retroarch/retroarch.cfg "$BANANA_RA" "${HOME:-/root}/.config/retroarch/retroarch.cfg"; do
     [ -f "$c" ] || continue
     # "~/..." is the home folder, ":/..." RetroArch's own folder
     sed -n 's/^[[:space:]]*libretro_info_path[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$c" | sed "s#^~#${HOME:-/root}#; s#^:#$(dirname "$c")#"
@@ -621,7 +628,7 @@ thumb_get() {
 # because emulators keep the card in memory and write it back whole
 emu_running() {
   # Every process (busybox ps lists them all and has no -e)
-  { ps -e -o args= 2>/dev/null || ps 2>/dev/null; } | grep -qi '[r]etroarch\|[d]olphin-emu\|[m]inarch\|[d]uckstation\|[e]mulatorlauncher\|[p]csx\|[s]wanstation\|[e]psxe\|[r]etrorun\|[p]psspp\|[a]ethersx2\|[a]zahar\|[c]itra\|[l]ime3ds'
+  { ps -e -o args= 2>/dev/null || ps 2>/dev/null; } | grep -qi '[r]etroarch\|[d]olphin-emu\|[m]inarch\|[d]uckstation\|[e]mulatorlauncher\|[p]csx\|[s]wanstation\|[e]psxe\|[r]etrorun\|[p]psspp\|[a]ethersx2\|[a]zahar\|[c]itra\|[l]ime3ds' || banana_game
 }
 
 # A memory card with the server's newer saves put in ("cget"): swapped in only if the file is still the one
@@ -809,7 +816,9 @@ sync_failed() {
 # popups on Knulli/Batocera, the app's name in Onion's Apps) ----
 
 # A game is on screen, whatever started it (Onion has no game events)
-game_running() { ps 2>/dev/null | grep -q '[r]etroarch\|[m]inarch\|[d]rastic\|[p]pssppSDL\|[m]upen64plus\|[d]uckstation\|[r]etrorun\|[a]zahar\|[c]itra\|[l]ime3ds'; }
+game_running() { ps 2>/dev/null | grep -q '[r]etroarch\|[m]inarch\|[d]rastic\|[p]pssppSDL\|[m]upen64plus\|[d]uckstation\|[r]etrorun\|[a]zahar\|[c]itra\|[l]ime3ds' || banana_game; }
+# BananaOS's own emulators, and the ones it runs under another name
+banana_game() { [ -d "$BANANA" ] && ps 2>/dev/null | grep -q '[b]ananafront\|[b]ananads\|[P]PSSPPSDL\|[f]lycast'; }
 
 # One command to RetroArch's network command port; REPLY: wait for its answer (fails when it does not answer)
 ra_send() {
@@ -891,6 +900,23 @@ app_label() {
   sed "s#\"label\" *: *\"[^\"]*\"#\"label\": \"$label\"#" "$DIR/config.json" > "$DIR/config.json.new" && mv "$DIR/config.json.new" "$DIR/config.json"
 }
 
+# BananaOS: SuperDrastic keeps its saves apart (.dsv) and BananaOS copies them to the .sav synced here only when the
+# game next starts. Its own tool does it now, for the ones that changed; it leaves alone two that both changed
+banana_ds() {
+  [ -z "$SD" ] && [ -x "$BANANA/nds-saves" ] && [ -d /data/drastic/backup ] || return 0
+  game_running && return 0
+  find /data/drastic/backup -maxdepth 1 -type f -name '*.dsv' -exec stat -c "%s %Y$TAB%n" {} + > "$WORK/dsv-now" 2>/dev/null
+  touch "$WORK/dsv-seen"
+  cmp -s "$WORK/dsv-now" "$WORK/dsv-seen" && return 0
+  awk -F"$TAB" 'NR == FNR { seen[$0] = 1; next } !($0 in seen) { print $2 }' "$WORK/dsv-seen" "$WORK/dsv-now" | while IFS= read -r dsv; do
+    # A game opened meanwhile: the rest at its end
+    if game_running; then rm -f "$WORK/dsv-now"; break; fi
+    # Only the rom's name counts to it
+    "$BANANA/nds-saves" "/data/roms/nds/$(basename "$dsv" .dsv).nds" < /dev/null > "$WORK/dsv-out" 2>&1 || log "DS save left as it is: $(head -n 1 "$WORK/dsv-out")"
+  done
+  [ ! -f "$WORK/dsv-now" ] || mv "$WORK/dsv-now" "$WORK/dsv-seen"
+}
+
 cmd_sync() {
   need_link
   # A sync asked for on screen goes first: background passes step aside while it waits
@@ -912,6 +938,7 @@ cmd_sync() {
   rm -f "$STATE/.write-test"
   fix_clock
   mark_version
+  banana_ds
   build_request "$req" || { log "server unreachable"; sync_failed; drop_lock; return 1; }
   progress server 0 0
   # Free and total bytes of the roms' storage: the server copies list roms only while a reserve is kept
@@ -1076,9 +1103,11 @@ cfg_send() {
 autosave_on() {
   [ -f "$STATE/autosave-set" ] && return 0
   game_running && return 0
+  # BananaOS writes RetroArch's config at its first start: until then there is nothing to change
+  [ -d "$BANANA" ] && [ ! -f "$BANANA_RA" ] && return 0
   [ -n "${ROOT:-}" ] || detect
   for c in "${ROOT%/}/RetroArch/.retroarch/retroarch.cfg" /storage/.config/retroarch/retroarch.cfg /opt/muos/share/info/config/retroarch.cfg \
-    /home/ark/.config/retroarch/retroarch.cfg "${HOME:-/root}/.config/retroarch/retroarch.cfg"; do
+    /home/ark/.config/retroarch/retroarch.cfg "$BANANA_RA" "${HOME:-/root}/.config/retroarch/retroarch.cfg"; do
     [ -f "$c" ] || continue
     if grep -q '^[[:space:]]*autosave_interval[[:space:]]*=' "$c"; then
       grep -q '^[[:space:]]*autosave_interval[[:space:]]*=[[:space:]]*"\{0,1\}0"\{0,1\}[[:space:]]*$' "$c" || continue
@@ -1135,11 +1164,17 @@ cmd_config() {
 ssh_offer() {
   [ -z "$SD" ] || return 0
   home="$(awk -F: -v u="$(id -u)" '$3 == u { print $6; exit }' /etc/passwd 2>/dev/null)"; home="${home:-${HOME:-/root}}"
-  keys="$home/.ssh/authorized_keys"
+  keys="$home/.ssh/authorized_keys"; banana_ssh=""
+  # BananaOS makes ~/.ssh at every start from the keys on the card; port 22 may also be its file sharing, with SSH off
+  if [ -d "$BANANA" ]; then
+    keys=/data/banana/ssh/authorized_keys
+    grep -qs '^ *ssh *= *on' /data/banana/settings.conf && banana_ssh=1
+  fi
   if [ "$ALLOW_SSH" != 1 ]; then
-    grep -q rommancer-server "$keys" 2>/dev/null && { grep -v rommancer-server "$keys" > "$WORK/keys"; cat "$WORK/keys" > "$keys"; }
+    grep -q rommancer-server "$keys" 2>/dev/null && { grep -v rommancer-server "$keys" > "$WORK/keys"; cat "$WORK/keys" > "$keys"; [ -z "$banana_ssh" ] || "$BANANA/ssh" up >/dev/null 2>&1; }
     echo 0; return 0
   fi
+  [ ! -d "$BANANA" ] || [ -n "$banana_ssh" ] || { echo 0; return 0; }
   # Port 22 listening (0016 in hex, state 0A)
   awk '$4 == "0A" && $2 ~ /:0016$/ { f = 1 } END { exit !f }' /proc/net/tcp /proc/net/tcp6 2>/dev/null || { echo 0; return 0; }
   key="$(HTTP_MAX=10 http GET "$SERVER/api/v1/agent/ssh-key" - - 2>/dev/null)"
@@ -1147,8 +1182,13 @@ ssh_offer() {
     ssh-*" rommancer-server")
       # Replaces a key left by an earlier server
       if ! grep -qxF "$key" "$keys" 2>/dev/null; then
-        mkdir -p "$home/.ssh" 2>/dev/null && chmod 700 "$home/.ssh" 2>/dev/null
-        { grep -v rommancer-server "$keys" 2>/dev/null; printf '%s\n' "$key"; } > "$WORK/keys" && cat "$WORK/keys" > "$keys" && chmod 600 "$keys" && log "ssh: server key added to $keys"
+        if [ -n "$banana_ssh" ]; then
+          mkdir -p "$(dirname "$keys")"
+          { grep -v rommancer-server "$keys" 2>/dev/null; printf '%s\n' "$key"; } > "$WORK/keys" && cat "$WORK/keys" > "$keys" && "$BANANA/ssh" up >/dev/null 2>&1 && log "ssh: server key added to $keys"
+        else
+          mkdir -p "$home/.ssh" 2>/dev/null && chmod 700 "$home/.ssh" 2>/dev/null
+          { grep -v rommancer-server "$keys" 2>/dev/null; printf '%s\n' "$key"; } > "$WORK/keys" && cat "$WORK/keys" > "$keys" && chmod 600 "$keys" && log "ssh: server key added to $keys"
+        fi
       fi ;;
   esac
   addr="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)"
@@ -1313,6 +1353,7 @@ cmd_daemon() {
     nudged=$ended; case "$asked" in *saves*) nudged=1 ;; esac
     # Roms for the server go in the background: saves keep syncing while a long copy runs
     case "$asked" in *pull*) pulls_running || (nohup sh "$DIR/$(basename "$0")" pulls > /dev/null 2>&1 &) ;; esac
+    banana_ds
     fp="$(fingerprint)"
     # A game may still be writing its save: go ahead only once the files stay unchanged for a moment
     if [ "$fp" != "$last" ] && [ -n "$last" ]; then
@@ -1369,6 +1410,35 @@ onion_hook() {
   if grep -qxF "$L" "$rt.rommancer" && sh -n "$rt.rommancer"; then
     chmod +x "$rt.rommancer" && mv "$rt.rommancer" "$rt" && log "game-start hook added to Onion's runtime.sh" && touch "$STATE/hook-restart"
   else rm -f "$rt.rommancer"; log "game-start hook: could not add it to Onion's runtime.sh"; fi
+}
+
+# BananaOS merges the card's banana/systems.conf over its own: "changed" runs at its menu's start, "pick" before a game
+# (3 seconds at most, printing nothing). Only the lines between our marks are ours; a system's own "pick" stays
+banana_hooks() {
+  conf=/data/banana/systems.conf; img=/etc/banana/systems.conf
+  [ -f "$img" ] && mkdir -p /data/banana || return 1
+  : > "$WORK/systems-own"
+  [ ! -f "$conf" ] || awk '/^# rommancer-sync begin/ { skip = 1 } !skip { print } /^# rommancer-sync end/ { skip = 0 }' "$conf" > "$WORK/systems-own" || return 1
+  {
+    cat "$WORK/systems-own"
+    # A last line left without its end would join ours
+    [ -z "$(tail -c 1 "$WORK/systems-own")" ] || echo
+    echo "# rommancer-sync begin (replaced at every start: put your own lines outside)"
+    # Files' folder is part of the system and never changes: its command runs once, at the start
+    printf '[files]\nchanged = sh "%s" boot\n' "$1"
+    awk -v self="$1" '
+      function flush() { if (id != "" && game && !(id in pick)) order[++n] = id }
+      FNR == 1 { id = ""; game = 0 }
+      { sub(/\r$/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+      /^\[.*\]$/ { flush(); id = tolower(substr($0, 2, length($0) - 2)); gsub(/^[ \t]+|[ \t]+$/, "", id); game = 0; next }
+      tolower($0) ~ /^pick[ \t]*=/ { pick[id] = 1 }
+      FILENAME == ARGV[2] && /^run[ \t]*=.*\/run-(nds|retroarch|ps1|easy|psp) / { game = 1 }
+      END { flush(); for (i = 1; i <= n; i++) printf "[%s]\npick = sh \"%s\" game-start %%ROM%% >/dev/null 2>&1\n", order[i], self }
+    ' "$WORK/systems-own" "$img"
+    echo "# rommancer-sync end"
+  } > "$WORK/systems.conf" || return 1
+  cmp -s "$WORK/systems.conf" "$conf" && return 0
+  cp "$WORK/systems.conf" "$conf.rommancer-tmp" && mv "$conf.rommancer-tmp" "$conf"
 }
 
 cmd_install() {
@@ -1440,6 +1510,9 @@ cmd_install() {
       done
       if [ -n "$found" ]; then say "Installed: daemon at boot, save fetched before each game and uploaded after it"
       else say "NextUI hooks folder not found: start NextUI once and run install again"; fi ;;
+    bananaos)
+      if banana_hooks "$self"; then say "Installed: daemon at boot, save fetched before each game and uploaded after it (from the next start of the console)"
+      else say "BananaOS's list of systems could not be changed: sync still runs until the console is switched off"; fi ;;
     *) say "No automatic install for $FW yet; run '$self daemon' at startup" ;;
   esac
 }
@@ -1542,7 +1615,7 @@ roms_changed() { printf '%s\n' "$@" >> "$STATE/lists-changed"; }
 #   it closes, or at a daemon tick)
 # - ArkOS: its EmulationStation has no API and reads its lists when it starts: restarted right after a game or the
 #   Rommancer app closes (AFTER-GAME), never under the user's feet
-# - MinUI/NextUI list their folders as they are; for the others (muOS) no list cache is known
+# - MinUI/NextUI and BananaOS list their folders as they are; for the others (muOS) no list cache is known
 ONION_RESET=/mnt/SDCARD/.tmp_update/script/reset_list.sh
 # Onion: rom folders changed by anyone else (the server over SSH, the desktop app on the card, files copied by
 # hand) are seen here too: a print of each folder (entries and their name lengths, the menu's own caches left out)
@@ -1766,7 +1839,7 @@ EOR
 # scraped or edited entries are never touched
 es_meta() {
   [ -n "${FW:-}" ] || detect
-  case "$FW" in knulli|batocera|rocknix|arkos) ;; *) return 0 ;; esac
+  case "$FW" in knulli|batocera|rocknix|arkos|bananaos) ;; *) return 0 ;; esac
   if [ -z "${ROMS:-}" ]; then roots="$(http GET "$SERVER/api/v1/agent/roots" - -)" || return 0; ROMS="$(field roms "$roots")"; fi
   [ -n "${ROMS:-}" ] || return 0
   # Split by awk: the shell's read merges empty fields between tabs
@@ -2071,7 +2144,8 @@ $(t conflictfoot "$c_tz" "$c_base")"
 # Right before a game starts (Onion's runtime, EmulationStation's event): sends what changed here, settles its
 # conflicts on screen and fetches the server's saves, for that rom only
 cmd_game_start() {
-  if command -v j_before_start >/dev/null 2>&1; then j_before_start "$1" || return 1; fi
+  # BananaOS ends this after 3 seconds, too soon to swap a journey's files: those wait for the daemon
+  if [ ! -d "$BANANA" ] && command -v j_before_start >/dev/null 2>&1; then j_before_start "$1" || return 1; fi
   touch "$WORK/playing"
   # What the game starts with, for the daemon's note on its screen: got, ok, offline or local (not synced)
   echo local > "$WORK/game-start"
@@ -2080,7 +2154,9 @@ cmd_game_start() {
   case "$rom" in *.sh) return 0 ;; esac
   # Known to be offline: the game starts at once with its local save
   [ -f "$WORK/offline-since" ] && { log "game-start: offline, playing local save"; echo offline > "$WORK/game-start"; return 0; }
-  fix_clock
+  [ -d "$BANANA" ] || fix_clock
+  # The last save of SuperDrastic, where the server looks for it
+  case "$rom" in /data/roms/nds/*) [ ! -x "$BANANA/nds-saves" ] || "$BANANA/nds-saves" "$rom" > /dev/null 2>&1 ;; esac
   HTTP_MAX=10
   rh="X-Rom-B64: $(b64 "$rom")"
   # Offline only when the server could not be reached: a refusal (a game it cannot place) says so
@@ -2164,6 +2240,7 @@ pulls_running() { [ -f "$WORK/pull-lock/pid" ] && kill -0 "$(cat "$WORK/pull-loc
 playing() {
   [ -f "$WORK/playing" ] || return 1
   ps 2>/dev/null | grep -q '[e]mulatorlauncher\|[r]etroarch\|[m]inarch\|[d]rastic\|[p]pssppSDL\|[m]upen64plus\|[d]uckstation\|[r]etrorun\|[a]zahar\|[c]itra\|[l]ime3ds' && return 0
+  banana_game && return 0
   rm -f "$WORK/playing"; return 1
 }
 
@@ -2332,7 +2409,7 @@ t() {
       f_games-show) case "$3" in
           onion|knulli|batocera|rocknix) echo "They show in the game list when you close Rommancer Sync" ;;
           arkos) echo "EmulationStation restarts to show them when you close Rommancer Sync" ;;
-          muos|nextui) echo "They show in the game list" ;;
+          muos|nextui|bananaos) echo "They show in the game list" ;;
         esac ;;
       f_games-stopped) echo "Game download stopped" ;; f_games-nospace) echo "No room for \"$3\": not enough space" ;;
       f_conflicts) if [ "$2" = 1 ]; then echo "${WARN}1 save in conflict"; else echo "$WARN$2 saves in conflict"; fi ;;

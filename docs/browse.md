@@ -130,7 +130,7 @@ After the download: `roms` then an inventory pass (`sync`), so "here" marks and 
 result screen adds one fact about when the games show (`games-show` summary line, per platform):
 - Onion, Knulli, Batocera, ROCKNIX: they show in the game list when you close Rommancer Sync
 - ArkOS: EmulationStation restarts to show them when you close Rommancer Sync
-- muOS, NextUI: they show in the game list
+- muOS, NextUI, BananaOS: they show in the game list
 - Android ES-DE: close ES-DE and open it again to see them (with Shizuku ready: a **Restart ES-DE** button); Daijishō:
   sync their platforms in Daijishō
 
