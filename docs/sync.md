@@ -102,8 +102,8 @@ the Status screen.
 
 - The Linux daemon sees `roms` in its 15 s poll when a list was given to the console, or grew, in the web app
   (`Device.wantRomsAt`; only sent to clients from 1.95.0 on). It keeps a `roms-want` mark until the games are there and
-  downloads them in a process of its own (`roms-bg`), which stops while a game runs. Otherwise the lists' roms only
-  download with *Sync now*.
+  downloads them in a process of its own (`roms-bg`), which stops while a game runs and goes at up to 3 MB/s, written out every
+  second or so, to leave the card free for the console's menu. Otherwise the lists' roms only download with *Sync now*.
 
 ### Copying a console's games to the server
 

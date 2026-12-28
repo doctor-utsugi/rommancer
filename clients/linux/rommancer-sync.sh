@@ -26,7 +26,7 @@
 #                                   so any computer with this script can sync it. Without a command: sync.
 set -u
 # Raised with every change of this client (any change reaches devices: they update by content, not by this)
-CLIENT_VERSION=1.95.0
+CLIENT_VERSION=1.95.1
 # A clock before this date is surely wrong (no battery-backed clock); kept apart from the version, which may run ahead
 CLOCK_MIN=20261001
 # Onion keeps curl (with TLS) and friends outside the default PATH
@@ -1803,7 +1803,9 @@ roms_fetch() {
   # Each finished transfer prints its line: whether each file arrived whole (read once curl ends: it writes these
   # lines out in one go at the end, so they cannot tell how far the run is)
   # A server restarting (502/503 for a minute) is waited for, instead of failing every file left
-  curl -K "$WORK/romcfg.head" -K "$WORK/romcfg" -f -s -S --globoff --create-dirs -C - --connect-timeout 10 --speed-limit 1024 --speed-time 60 --retry 6 --retry-delay 15 --retry-connrefused \
+  # Unwatched, it goes slower and is written out as it comes (sync, below): left to pile up in memory, it reaches the
+  # card all at once and the console's menu freezes until it is done
+  curl -K "$WORK/romcfg.head" -K "$WORK/romcfg" ${ROMS_BG:+--limit-rate 3M} -f -s -S --globoff --create-dirs -C - --connect-timeout 10 --speed-limit 1024 --speed-time 60 --retry 6 --retry-delay 15 --retry-connrefused \
     -w '%{http_code}\n' > "$WORK/romdone" 2> "$WORK/roms-err" &
   cpid=$!; echo "$cpid" > "$WORK/roms-lock/curl"
   cur=1; fin=0
@@ -1833,6 +1835,7 @@ EOR
     if [ -f "$WORK/roms-stop" ]; then kill "$cpid" 2>/dev/null; stopped=1; fi
     # A download nobody watches gives way to a game: the daemon goes on with it afterwards
     if [ -n "${ROMS_BG:-}" ] && game_running; then kill "$cpid" 2>/dev/null; stopped=1; fi
+    [ -z "${ROMS_BG:-}" ] || sync
     sleep 1
   done
   wait "$cpid" 2>/dev/null; crc=$?

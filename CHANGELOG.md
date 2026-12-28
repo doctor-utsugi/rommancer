@@ -3,6 +3,11 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.115.1 (2026-12-28)
+
+- Lists that download by themselves now go slower and are written to the card little by little, so that they do not
+  hold up the console's menu. Sync now on the console still goes at full speed.
+
 ## 1.115.0 (2026-12-28)
 
 - Give a list to a console in the web app, or add games to a list it has, and the console downloads them by itself in
