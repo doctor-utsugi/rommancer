@@ -177,7 +177,10 @@ export function ListFormDialog({
             <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </Field>
           <Field label={t('lists.visibility')}>
-            <NativeSelect value={form.visibility} onChange={(e) => setForm({ ...form, visibility: e.target.value })}>
+            <NativeSelect
+              value={form.visibility}
+              onChange={(e) => setForm({ ...form, visibility: e.target.value, isCollaborative: form.isCollaborative && e.target.value !== 'PRIVATE' })}
+            >
               {['PRIVATE', 'SHARED', 'PUBLIC'].map((v) => (
                 <option key={v} value={v}>
                   {t(`lists.${v}`)}
@@ -185,10 +188,12 @@ export function ListFormDialog({
               ))}
             </NativeSelect>
           </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={form.isCollaborative} onCheckedChange={(c) => setForm({ ...form, isCollaborative: !!c })} />
-            {t('lists.collaborative')}
-          </label>
+          {form.visibility !== 'PRIVATE' && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={form.isCollaborative} onCheckedChange={(c) => setForm({ ...form, isCollaborative: !!c })} />
+              {t('lists.collaborative')}
+            </label>
+          )}
         </div>
         <DialogFooter cancel={false}>
           <Button variant="outline" onClick={onClose}>

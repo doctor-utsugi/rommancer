@@ -629,7 +629,25 @@ class SyncEngine(private val context: Context, private val store: Store, private
     /** Roms of the lists assigned to this device that are not here yet; never deletes anything */
     fun roms(): Summary {
         STOP_ROMS.set(false)
-        return locked { romsOnce() }.also { keep(it) }
+        return locked { synchronized(ROMS) { romsOnce() } }.also { keep(it) }
+    }
+
+    /**
+     * The lists' new games, when the server tells of them: apart from the passes, so saves keep syncing, and giving way
+     * to a game. False when one cut it short, to go on once it is closed
+     */
+    fun listRoms(): Boolean {
+        STOP_ROMS.set(false)
+        // Taken off first: the server may tell of more games while these download
+        val left = store.romsWanted - 1
+        store.romsWanted = left
+        val sum = runCatching { awake { synchronized(ROMS) { romsOnce() } } }.getOrNull()
+        if (PAUSE_ROMS.get()) { if (store.romsWanted == left) store.romsWanted = left + 1; return false }
+        if (sum != null) {
+            keep(sum)
+            if (store.romsWanted == left && (sum.errors == 0 || sum.noSpace != null)) store.romsWanted = 0
+        }
+        return true
     }
 
     private fun romsOnce(): Summary = try { romsPass() } finally { LIVE = null }
@@ -652,7 +670,7 @@ class SyncEngine(private val context: Context, private val store: Store, private
         var have = 0
         var failed = 0
         for ((i, f) in plan.withIndex()) {
-            if (STOP_ROMS.get()) {
+            if (STOP_ROMS.get() || PAUSE_ROMS.get()) {
                 store.addLog("roms: stopped, $got downloaded")
                 return sum.apply { gamesDown = got; stopped = true }
             }
@@ -673,7 +691,7 @@ class SyncEngine(private val context: Context, private val store: Store, private
                 }
             }.apply { start() }
             try {
-                api.download("/agent/rom?f=${f[3]}", emptyMap(), part, cancelled = { STOP_ROMS.get() })
+                api.download("/agent/rom?f=${f[3]}", emptyMap(), part, cancelled = { STOP_ROMS.get() || PAUSE_ROMS.get() })
                 if (size > 0 && part.length() != size) error("size mismatch")
                 part.renameTo(dest)
                 got++
@@ -682,7 +700,7 @@ class SyncEngine(private val context: Context, private val store: Store, private
                 part.delete()
                 failed++
                 // A stop cuts the transfer: that is no error
-                if (!STOP_ROMS.get()) sum.error("download ${dest.name}", e)
+                if (!STOP_ROMS.get() && !PAUSE_ROMS.get()) sum.error("download ${dest.name}", e)
             } finally {
                 watcher.interrupt()
             }
@@ -999,6 +1017,9 @@ class SyncEngine(private val context: Context, private val store: Store, private
         private val LOCK = Any()
         private val PULLING = java.util.concurrent.atomic.AtomicBoolean(false)
         private val STOP_ROMS = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val ROMS = Any()
+        /** Set by the save watcher while a game runs and its own download is under way */
+        internal val PAUSE_ROMS = java.util.concurrent.atomic.AtomicBoolean(false)
 
         private val HOLD = setOf("get", "aside", "cget")
 
@@ -1034,6 +1055,7 @@ class SyncEngine(private val context: Context, private val store: Store, private
         /** Stops the rom download under way (the transfer is cut); background passes skip roms until asked on screen */
         fun stopRoms(store: Store) {
             store.romsStopped = true
+            store.romsWanted = 0
             STOP_ROMS.set(true)
         }
         private val NOT_ROMS = listOf(".png", ".jpg", ".jpeg", ".mp4", ".xml", ".txt", ".json", ".cfg", ".db", ".ini", ".pdf", ".srm", ".sav", ".mcd", ".mcr", ".dsv", ".cht", ".log", ".sh", ".lpl", ".part", ".rommancer-tmp", ".rommancer-bak")

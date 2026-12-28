@@ -26,6 +26,12 @@ const listBody = z.object({
   isCollaborative: z.boolean().default(false),
 });
 
+/** Nobody else sees a private list, so nobody else can edit it */
+const newList = (body: unknown) => {
+  const l = listBody.parse(body);
+  return { ...l, isCollaborative: l.isCollaborative && l.visibility !== 'PRIVATE' };
+};
+
 const prefSchema = z.object({
   regions: z.array(z.string()).optional(),
   languages: z.array(z.string()).optional(),
@@ -71,7 +77,7 @@ listsRouter.get('/', async (req, res) => {
 });
 
 listsRouter.post('/', async (req, res) => {
-  const body = listBody.parse(req.body);
+  const body = newList(req.body);
   res.status(201).json(await prisma.list.create({ data: { ...body, ownerId: me(req).id } }));
 });
 
@@ -158,6 +164,7 @@ listsRouter.patch('/:id', async (req, res) => {
   // Only the owner changes visibility and collaborative mode
   if (list.ownerId !== u.id && (body.visibility || body.isCollaborative !== undefined)) throw badRequest('Only the owner can change sharing');
   if (list.kind === 'favorites' && body.name && body.name !== list.name) throw badRequest('FAVORITES_FIXED');
+  if ((body.visibility ?? list.visibility) === 'PRIVATE' && (body.visibility || body.isCollaborative)) body.isCollaborative = false;
   res.json(await prisma.list.update({ where: { id: list.id }, data: body }));
 });
 
@@ -278,7 +285,7 @@ listsRouter.get('/from-device/:deviceId', async (req, res) => {
 // A new list of every game a device holds
 listsRouter.post('/from-device/:deviceId', async (req, res) => {
   const u = me(req);
-  const body = listBody.parse(req.body);
+  const body = newList(req.body);
   const r = await deviceItems(Number(req.params.deviceId), u);
   const unknown = await unknownItems(r.unknowns);
   const list = await prisma.list.create({ data: { ...body, ownerId: u.id } });

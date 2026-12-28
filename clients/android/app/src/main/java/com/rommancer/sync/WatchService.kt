@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Uploads saves and savestates a few seconds after a game writes them, and asks the server every
- * 15 seconds whether the web app wants something (a sync now, roms to send), like the Linux daemon.
+ * 15 seconds whether the web app wants something (a sync now, roms to send, a list's games to download), like the Linux daemon.
  */
 class WatchService : Service() {
     private val worker = Executors.newSingleThreadScheduledExecutor()
@@ -109,6 +109,26 @@ class WatchService : Service() {
             )
         }
         inGame = playing
+        SyncEngine.PAUSE_ROMS.set(playing && fetching.get())
+    }
+
+    private val fetching = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var romsAt = 0L
+
+    /** Downloads the lists' new games in a thread of its own; a failed try waits a few minutes, one a game cut does not */
+    private fun fetchRoms() {
+        if (store.romsWanted <= 0 || System.currentTimeMillis() < romsAt || Foreground.playing(this)) return
+        if (!fetching.compareAndSet(false, true)) return
+        SyncEngine.PAUSE_ROMS.set(false)
+        Thread {
+            try {
+                val done = runCatching { engine().listRoms() }.getOrDefault(true)
+                romsAt = if (done) System.currentTimeMillis() + ROMS_RETRY_MS else 0L
+            } finally {
+                SyncEngine.PAUSE_ROMS.set(false)
+                fetching.set(false)
+            }
+        }.start()
     }
 
     /** A short note over the game */
@@ -144,6 +164,8 @@ class WatchService : Service() {
         // Another device sent a save this one should have: saves only
         else if ("saves" in asked) runCatching { engine().sync() }
         // Long copies for the server run apart, so saves keep going up meanwhile
+        if ("roms" in asked) { store.romsWanted = ROMS_TRIES; romsAt = 0L }
+        fetchRoms()
         if ("pull" in asked) Thread { runCatching { engine().pulls() } }.start()
     }
 
@@ -188,6 +210,8 @@ class WatchService : Service() {
         private const val RESCAN_MINUTES = 10L
         private const val QUIET_SECONDS = 5L
         private const val GAME_SECONDS = 5L
+        private const val ROMS_TRIES = 5
+        private const val ROMS_RETRY_MS = 5 * 60_000L
 
         /** Since when the server cannot be reached (ms, 0 when it can), for the app's header */
         @Volatile var offlineSince = 0L

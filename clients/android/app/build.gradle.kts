@@ -13,8 +13,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Bumped on every release: the app offers to update itself when the server has a higher one
-        versionCode = 69
-        versionName = "0.31.0"
+        versionCode = 70
+        versionName = "0.32.0"
     }
 
     buildTypes {

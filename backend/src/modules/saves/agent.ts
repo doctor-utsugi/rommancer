@@ -1343,8 +1343,9 @@ agentRouter.post('/conflicts/:id', express.urlencoded({ extended: false }), asyn
 // ---------- requests from the web app ----------
 
 // Polled every few seconds by the client: "sync" when asked to sync now, "pull" when roms are requested
-/** Clients from 1.95.0 on fetch the lists' games when told; for an older one the notice waits until it updates */
-const fetchesRoms = (version: string | null) => {
+/** Clients from 1.95.0 on (the Android app from 0.32) fetch the lists' games when told; an older one is told once updated */
+const fetchesRoms = (version: string | null, firmware: string) => {
+  if (firmware === 'android-esde') return Number(/^0\.(\d{1,4})\.\d+$/.exec(version ?? '')?.[1] ?? 0) >= 32;
   const m = /^1\.(\d{1,4})\.\d+$/.exec(version ?? '');
   return !!m && Number(m[1]) >= 95;
 };
@@ -1356,7 +1357,7 @@ agentRouter.get('/poll', async (req, res) => {
     out.push('sync');
     await prisma.device.update({ where: { id: device.id }, data: { wantSyncAt: null } });
   }
-  if (device.wantRomsAt && fetchesRoms(device.clientVersion)) {
+  if (device.wantRomsAt && fetchesRoms(device.clientVersion, device.firmware.slug)) {
     out.push('roms');
     await prisma.device.update({ where: { id: device.id }, data: { wantRomsAt: null } });
   }

@@ -3,6 +3,15 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.116.0 (2026-12-28)
+
+- Android: a list given to the device in the web app, or games added to a list it has, download by themselves, as on
+  the other consoles. The download gives way to a game and goes on after it. It needs the app's 0.32.0 and its save
+  watcher on.
+- The desktop app's tray icon is now in one colour, black or white after the system's theme. It comes with the app's
+  0.15.0.
+- A private list can no longer be marked as collaborative: nobody else could see it, let alone edit it.
+
 ## 1.115.1 (2026-12-28)
 
 - Lists that download by themselves now go slower and are written to the card little by little, so that they do not

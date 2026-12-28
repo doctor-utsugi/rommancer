@@ -33,6 +33,10 @@ class Store(context: Context) {
         set(v) = prefs.edit().putLong("lastSummaryAt", v).apply()
 
     /** A rom download was stopped on screen: background passes leave the roms alone until one is asked for there */
+    /** Tries left to download the lists' new games the server told of; 0 when there is nothing to fetch */
+    var romsWanted: Int
+        get() = prefs.getInt("romsWanted", 0)
+        set(v) = prefs.edit().putInt("romsWanted", v).apply()
     var romsStopped: Boolean
         get() = prefs.getBoolean("romsStopped", false)
         set(v) = prefs.edit().putBoolean("romsStopped", v).apply()

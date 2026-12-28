@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">
+  <style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:#232629; }</style>
+  <g class="ColorScheme-Text" fill="currentColor" transform="translate(-.4 0) scale(.0436)">
+    <path d="M125 72 212 12 270 45 322 102 306 118 348 200H196L218 132 204 118 218 85 188 62Z"/>
+    <path d="M118 122 188 168 170 226 128 226ZM388 126V226H372L350 172Z"/>
+    <path d="M136 222H412C462 214 486 224 486 246 486 296 380 336 258 336 124 336 30 306 30 266 30 236 82 226 136 222Z"/>
+    <path d="M112 352C210 372 300 372 384 346L440 350C464 356 462 380 440 392L376 416 300 420 316 452 268 504 196 456 124 424 136 404 76 398Z"/>
+  </g>
+</svg>

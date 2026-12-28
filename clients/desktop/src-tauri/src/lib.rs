@@ -17,6 +17,7 @@ mod playnite;
 mod pc;
 mod prune;
 mod sync;
+mod tray_icon;
 mod update;
 mod wifi;
 
@@ -1372,7 +1373,8 @@ pub fn run() {
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &sync_all, &quit])?;
             TrayIconBuilder::with_id("tray")
-                .icon(app.default_window_icon().cloned().expect("icon"))
+                .icon(tray_icon::first())
+                .icon_as_template(true)
                 .tooltip("Rommancer")
                 .menu(&menu)
                 .on_menu_event(|app, e| match e.id.as_ref() {
@@ -1382,6 +1384,13 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
+            #[cfg(target_os = "linux")]
+            {
+                let dark = app.get_webview_window("main").and_then(|w| w.theme().ok()) == Some(tauri::Theme::Dark);
+                tray_icon::set_symbolic(&handle, dark);
+            }
+            #[cfg(windows)]
+            tray_icon::watch(handle.clone());
 
             // Started with the system: straight to the tray
             if std::env::args().any(|a| a == "--hidden") {
@@ -1396,6 +1405,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(target_os = "linux")]
+            if let WindowEvent::ThemeChanged(theme) = event {
+                tray_icon::set_symbolic(window.app_handle(), *theme == tauri::Theme::Dark);
+            }
             // Closing the window leaves the app in the tray; "Quit" in the tray menu ends it
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
