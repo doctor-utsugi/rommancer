@@ -238,7 +238,7 @@ let watcher: NodeJS.Timeout | null = null;
 
 /** Checks which local devices appeared since the last time and queues their sync. */
 export async function checkLocalDevices() {
-  const devices = await prisma.device.findMany({ where: { connType: 'LOCAL', syncSaves: true } });
+  const devices = await prisma.device.findMany({ where: { connType: 'LOCAL', syncSaves: true, user: { role: 'ADMIN' } } });
   const queued: number[] = [];
   for (const d of devices) {
     const now = fs.existsSync(d.rootPath);

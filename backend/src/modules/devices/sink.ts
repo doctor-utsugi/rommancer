@@ -4,7 +4,9 @@ import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import SftpClient from 'ssh2-sftp-client';
 import type { Device, Firmware } from '@prisma/client';
+import { prisma } from '../../lib/prisma.js';
 import { decrypt } from '../../lib/crypto.js';
+import { HttpError } from '../../lib/http.js';
 
 export interface SinkEntry {
   name: string;
@@ -32,7 +34,8 @@ class LocalSink implements Sink {
   constructor(private root: string) {}
   private abs(rel: string) {
     const p = path.resolve(this.root, rel);
-    if (!p.startsWith(path.resolve(this.root))) throw new Error('Path escapes device root');
+    const root = path.resolve(this.root);
+    if (p !== root && !p.startsWith(root.replace(/\/$/, '') + '/')) throw new Error('Path escapes device root');
     return p;
   }
   async stat(rel: string) {
@@ -87,7 +90,8 @@ class SftpSink implements Sink {
   ) {}
   private abs(rel: string) {
     const p = path.posix.normalize(path.posix.join(this.root, rel.split(path.sep).join('/')));
-    if (!p.startsWith(path.posix.normalize(this.root))) throw new Error('Path escapes device root');
+    const root = path.posix.normalize(this.root).replace(/\/$/, '');
+    if (p.replace(/\/$/, '') !== root && !p.startsWith(root + '/')) throw new Error('Path escapes device root');
     return p;
   }
   async stat(rel: string) {
@@ -160,7 +164,12 @@ export async function clearListCaches(sink: Sink, relDirs: Iterable<string>) {
   }
 }
 
+/** Folders of the server and SSH connections from it reach beyond the user's own things: administrators only */
+export const ADMIN_ONLY = 'Only an administrator can use folders of the server or SSH';
+
 export async function openSink(device: Device): Promise<Sink> {
+  const owner = await prisma.user.findUnique({ where: { id: device.userId }, select: { role: true } });
+  if (owner?.role !== 'ADMIN') throw new HttpError(403, ADMIN_ONLY);
   if (device.connType === 'LOCAL') {
     const st = await fs.promises.stat(device.rootPath).catch(() => null);
     if (!st?.isDirectory()) throw new Error(`Device path not available: ${device.rootPath}`);

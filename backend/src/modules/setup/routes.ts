@@ -9,6 +9,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { HttpError } from '../../lib/http.js';
+import { newPassword } from '../../lib/password.js';
 import { PERMISSIONS } from '../../lib/permissions.js';
 import { localeSchema, setDefaultLocale } from '../../lib/locales.js';
 import { bundledDatabase } from '../../config/bootstrap.js';
@@ -31,7 +32,7 @@ setupRouter.post('/database', () => {
 // The console installer (deploy/install.sh) sends the same fields: test/installer-parity.test.ts
 export const adminBody = z.object({
   username: z.string().min(3).max(64).regex(/^[a-zA-Z0-9_.-]+$/),
-  password: z.string().min(1).max(512),
+  password: newPassword,
   locale: localeSchema.catch('en').default('en'),
   // Empty: each request's own address (a home network)
   publicUrl: z.string().trim().max(255).regex(/^(https?:\/\/\S+)?$/).default(''),

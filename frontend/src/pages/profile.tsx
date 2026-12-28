@@ -94,7 +94,7 @@ export function ProfilePage() {
             </Field>
             <div className="flex gap-2">
               <Button
-                disabled={!pw.newPassword}
+                disabled={pw.newPassword.length < 8}
                 onClick={() =>
                   void save(pw).then((ok) => {
                     if (!ok) return

@@ -26,7 +26,9 @@ export function intParam(req: Request, name = 'id'): number {
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof ZodError) {
-    res.status(400).json({ error: 'Validation error', issues: err.issues });
+    // What the person typed wrong is said as it is; clients on consoles only show this text
+    const password = err.issues.find((i) => /password/i.test(String(i.path[0])) && i.code === 'too_small');
+    res.status(400).json({ error: password?.message ?? 'Validation error', issues: err.issues });
     return;
   }
   if (err instanceof HttpError) {

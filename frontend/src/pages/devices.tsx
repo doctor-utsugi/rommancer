@@ -24,10 +24,12 @@ export function DevicesPage() {
   // The clients this server hands out: one on a console that is newer came from elsewhere (an app from GitHub)
   const server = useQuery({ queryKey: ['version'], queryFn: () => get<{ version: string; clients: Record<'shell' | 'android' | 'desktop', string | null> }>('/version'), staleTime: Infinity })
   const [editing, setEditing] = useState<any | null | undefined>(undefined)
-  const [newConn, setNewConn] = useState('LOCAL')
+  const { can, user } = useAuth()
+  // Folders of the server and SSH are for administrators
+  const defaultConn = user?.role === 'ADMIN' ? 'LOCAL' : 'AGENT'
+  const [newConn, setNewConn] = useState(defaultConn)
   const [jobId, setJobId] = useState<number | null>(null)
   const job = useJob(jobId, [['devices'], ['saves']])
-  const { can, user } = useAuth()
   const [sshAdd, setSshAdd] = useState(false)
   const [scripts, setScripts] = useState<any | null>(null)
   const revoke = async (id: number) => {
@@ -81,7 +83,7 @@ export function DevicesPage() {
             <Button
               size="sm"
               onClick={() => {
-                setNewConn('LOCAL')
+                setNewConn(defaultConn)
                 setEditing(null)
               }}
             >
@@ -260,6 +262,8 @@ function ScriptsDialog({ device, onClose }: { device: any; onClose(): void }) {
 
 function DeviceDialog({ device, connType = 'LOCAL', onClose }: { device: any | null; connType?: string; onClose(): void }) {
   const { t } = useTranslation()
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'ADMIN'
   const qc = useQueryClient()
   const consoles = useQuery({ queryKey: ['consoles'], queryFn: () => get<any[]>('/devices/consoles') })
   const firmwares = useQuery({ queryKey: ['firmwares'], queryFn: () => get<any[]>('/devices/firmwares') })
@@ -353,8 +357,8 @@ function DeviceDialog({ device, connType = 'LOCAL', onClose }: { device: any | n
           </Field>
           <Field label={t('devices.conn')}>
             <NativeSelect value={form.connType} onChange={(e) => set('connType', e.target.value)}>
-              <option value="LOCAL">{t('devices.LOCAL')}</option>
-              <option value="SSH">{t('devices.SSH')}</option>
+              {(isAdmin || form.connType === 'LOCAL') && <option value="LOCAL">{t('devices.LOCAL')}</option>}
+              {(isAdmin || form.connType === 'SSH') && <option value="SSH">{t('devices.SSH')}</option>}
               <option value="AGENT">{t('more.devices.AGENT')}</option>
             </NativeSelect>
             <span className="text-xs text-muted-foreground">{form.connType === 'AGENT' ? t('more.devices.agentHelp') : form.connType === 'LOCAL' ? t('more.devices.mountedHelp') : ''}</span>

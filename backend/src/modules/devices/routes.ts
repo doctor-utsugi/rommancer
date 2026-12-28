@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Device, Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { encrypt } from '../../lib/crypto.js';
-import { badRequest, forbidden, intParam } from '../../lib/http.js';
+import { badRequest, forbidden, HttpError, intParam } from '../../lib/http.js';
 import { enqueue, registerJob } from '../../lib/jobs.js';
 import { extractEntryStream } from '../../lib/tools.js';
 import { me, requireAdmin, requirePerm, type AuthUser } from '../auth/middleware.js';
@@ -13,7 +13,7 @@ import { ZipArchive } from 'archiver';
 import { sha256 } from '../../lib/crypto.js';
 import { scriptFiles } from '../saves/script.js';
 import { loadList, resolveListFiles } from '../lists/service.js';
-import { clearListCaches, copiesSystem, folderFor, layoutOf, openSink, systemFilterOf } from './sink.js';
+import { ADMIN_ONLY, clearListCaches, copiesSystem, folderFor, layoutOf, openSink, systemFilterOf } from './sink.js';
 import { ownedGameIds, ownedRomIds } from '../roms/service.js';
 import { installClient, serverKey, syncOverSsh } from './ssh.js';
 import { OPEN_PULL, pullTransfers, romDownloads } from '../saves/agent.js';
@@ -128,8 +128,14 @@ devicesRouter.get('/', async (req, res) => {
   res.json(devices);
 });
 
+/** A device the server reaches by itself (openSink checks its owner again when it does) */
+function checkReach(u: AuthUser, body: Partial<z.infer<typeof deviceBody>>, connType: string) {
+  if (u.role !== 'ADMIN' && (connType !== 'AGENT' || body.sshHost || body.sshUser || body.sshPassword || body.sshKey)) throw new HttpError(403, ADMIN_ONLY);
+}
+
 devicesRouter.post('/', async (req, res) => {
   const body = deviceBody.parse(req.body);
+  checkReach(me(req), body, body.connType);
   if (body.connType === 'SSH' && (!body.sshHost || !body.sshUser)) throw badRequest('SSH host and user required');
   if (body.connType === 'LOCAL') body.rootPath = path.resolve(body.rootPath);
   const d = await prisma.device.create({ data: { ...(deviceData(body) as Prisma.DeviceUncheckedCreateInput), userId: me(req).id }, omit: publicDevice });
@@ -309,6 +315,7 @@ async function listsPending(d: Awaited<ReturnType<typeof ownDevice>>) {
 devicesRouter.patch('/:id', async (req, res) => {
   const d = await ownDevice(intParam(req), me(req));
   const body = deviceBody.partial().parse(req.body);
+  checkReach(me(req), body, body.connType ?? d.connType);
   res.json(await prisma.device.update({ where: { id: d.id }, data: deviceData(body, body.rootPath ?? d.rootPath) as Prisma.DeviceUncheckedUpdateInput, omit: publicDevice }));
 });
 

@@ -391,7 +391,7 @@
   },
   "profile": {
     "mustChange": "La contraseña inicial debe cambiarse antes de continuar.",
-    "passwordRule": "Distinta de la actual y de la inicial.",
+    "passwordRule": "8 caracteres como mínimo, distinta de la actual y de la inicial.",
     "title": "Perfil",
     "language": "Idioma",
     "changePassword": "Cambiar contraseña",
@@ -1545,6 +1545,7 @@
     "adminHint": "Con esta cuenta administras Rommancer: añades usuarios, carpetas de roms y consolas. El resto de ajustes ya viene con valores que funcionan; si quieres cambiarlos, están en Administración > Servidor.",
     "username": "Nombre de usuario",
     "confirm": "Repite la contraseña",
+    "shortPassword": "La contraseña necesita 8 caracteres como mínimo.",
     "mismatch": "Las dos contraseñas no coinciden. Escríbelas otra vez.",
     "finish": "Crear la cuenta y entrar",
     "usernameHint": "Letras, números, punto, guion o guion bajo; mínimo 3.",

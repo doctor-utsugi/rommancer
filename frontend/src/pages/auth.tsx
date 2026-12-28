@@ -120,7 +120,7 @@ function SignupPage({ onBack }: { onBack(): void }) {
           <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
         </Field>
         <Field label={t('common.password')}>
-          <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={10} autoComplete="new-password" />
+          <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={8} autoComplete="new-password" />
         </Field>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <Button type="submit">{t('more.link.signup')}</Button>

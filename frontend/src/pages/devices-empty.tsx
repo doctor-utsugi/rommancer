@@ -54,6 +54,9 @@ export function DevicesEmpty({ onNew, onSshInstall }: { onNew(connType: 'SSH' | 
   const [firmware, setFirmware] = useState<string | null>(null)
   const guide = appGuides.find((g) => g.key === firmware)
   const k = (key: string) => t(`devices.empty.${key}`)
+  // The server only opens SSH connections for administrators
+  const ways = WAYS.filter((w) => isAdmin || w.key !== 'ssh')
+  const columns = isAdmin ? 'sm:grid-cols-[8rem_1fr_1fr_1fr]' : 'sm:grid-cols-[8rem_1fr_1fr]'
   // The firmware's guide as steps of their own: its download under the first, its command under the second
   const guideSteps = (g: Guide): ReactNode[] => [
     ...(t(`more.guides.${g.key}.steps`, { returnObjects: true }) as string[]).map((text, i) => (
@@ -99,7 +102,7 @@ export function DevicesEmpty({ onNew, onSshInstall }: { onNew(connType: 'SSH' | 
       {!way ? (
         <>
           <div className="grid gap-3" role="list">
-            {WAYS.map(({ key, icon: Icon }) => (
+            {ways.map(({ key, icon: Icon }) => (
               <button
                 key={key}
                 type="button"
@@ -124,18 +127,18 @@ export function DevicesEmpty({ onNew, onSshInstall }: { onNew(connType: 'SSH' | 
           <details className="group rounded-xl border text-sm">
             <summary className="cursor-pointer px-4 py-3 font-medium">{k('compare.title')}</summary>
             <div className="border-t px-4 pb-2">
-              <div className="hidden gap-4 py-2 text-muted-foreground sm:grid sm:grid-cols-[8rem_1fr_1fr_1fr]">
+              <div className={cn('hidden gap-4 py-2 text-muted-foreground sm:grid', columns)}>
                 <span />
-                {WAYS.map((w) => (
+                {ways.map((w) => (
                   <span key={w.key} className="font-medium">
                     {k(`${w.key}.short`)}
                   </span>
                 ))}
               </div>
               {COMPARE.map((row) => (
-                <div key={row.key} className="grid gap-2 border-t py-3 sm:grid-cols-[8rem_1fr_1fr_1fr] sm:gap-4">
+                <div key={row.key} className={cn('grid gap-2 border-t py-3 sm:gap-4', columns)}>
                   <span className="font-medium">{k(`compare.${row.key}.label`)}</span>
-                  {WAYS.map((w) => (
+                  {ways.map((w) => (
                     <span key={w.key} className="flex gap-2">
                       {row.better.includes(w.key) ? <Check className="mt-0.5 size-4 shrink-0 text-primary" /> : <Minus className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
                       <span>
@@ -222,12 +225,14 @@ export function DevicesEmpty({ onNew, onSshInstall }: { onNew(connType: 'SSH' | 
                 ]}
               />
               <p className="border-t pt-4 text-sm text-muted-foreground">{k('pc.allConsoles')}</p>
-              <p className="text-sm text-muted-foreground">
-                {k('pc.local')}{' '}
-                <button type="button" className="font-medium text-foreground underline underline-offset-4" onClick={() => onNew('LOCAL')}>
-                  {k('pc.localAdd')}
-                </button>
-              </p>
+              {isAdmin && (
+                <p className="text-sm text-muted-foreground">
+                  {k('pc.local')}{' '}
+                  <button type="button" className="font-medium text-foreground underline underline-offset-4" onClick={() => onNew('LOCAL')}>
+                    {k('pc.localAdd')}
+                  </button>
+                </p>
+              )}
             </>
           )}
 

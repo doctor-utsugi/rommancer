@@ -107,6 +107,7 @@ t() {
       confirm) echo "Repite la contraseña" ;;
       required) echo "Falta rellenar: $2" ;;
       invalidUsername) echo "Ese nombre de usuario no vale: usa al menos 3 caracteres entre letras, números, punto, guion o guion bajo." ;;
+      shortPassword) echo "La contraseña necesita 8 caracteres como mínimo." ;;
       mismatch) echo "Las dos contraseñas no coinciden. Escríbelas otra vez." ;;
       badPort) echo "El puerto tiene que ser un número entre 1 y 65535." ;;
       publicUrl) echo "Dirección web (opcional)" ;;
@@ -160,6 +161,7 @@ t() {
       confirm) echo "Repeat the password" ;;
       required) echo "Still empty: $2" ;;
       invalidUsername) echo "That username won't work: use at least 3 letters, digits, dots, dashes or underscores." ;;
+      shortPassword) echo "The password needs at least 8 characters." ;;
       mismatch) echo "The two passwords don't match. Type them again." ;;
       badPort) echo "The port has to be a number from 1 to 65535." ;;
       publicUrl) echo "Web address (optional)" ;;
@@ -436,6 +438,7 @@ $(t adminHint)"
       while :; do
         A_PASSWORD=$(secret "$(t password)")
         if [ -z "$A_PASSWORD" ]; then note "$(t required "$(t password)")"; continue; fi
+        if [ ${#A_PASSWORD} -lt 8 ]; then note "$(t shortPassword)"; continue; fi
         again=$(secret "$(t confirm)")
         [ "$A_PASSWORD" = "$again" ] && break
         note "$(t mismatch)"
@@ -511,6 +514,7 @@ if ! valid_url "$O_PUBLIC_URL"; then die "--public-url: $(t badUrl)"; fi
 case "$O_AUTOSTART" in "" | yes | no) ;; *) usage >&2; exit 2 ;; esac
 if [ -n "$O_ADMIN" ] && ! valid_user "$O_ADMIN"; then die "--admin: $(t invalidUsername)"; fi
 if [ -n "${G_PASSWORD:-}" ] && [ -z "$O_PASSWORD" ]; then die "--password: $(t required "$(t password)")"; fi
+if [ -n "${G_PASSWORD:-}" ] && [ ${#O_PASSWORD} -lt 8 ]; then die "--password: $(t shortPassword)"; fi
 
 wait_setup
 SETUP=$OUT

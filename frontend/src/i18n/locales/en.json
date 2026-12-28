@@ -391,7 +391,7 @@
   },
   "profile": {
     "mustChange": "The initial password must be changed before continuing.",
-    "passwordRule": "Different from the current one and from the initial one.",
+    "passwordRule": "8 characters at least, different from the current one and from the initial one.",
     "title": "Profile",
     "language": "Language",
     "changePassword": "Change password",
@@ -1545,6 +1545,7 @@
     "adminHint": "This account runs Rommancer: it adds users, rom folders and consoles. Every other setting already has a value that works; to change them, go to Administration > Server.",
     "username": "Username",
     "confirm": "Repeat the password",
+    "shortPassword": "The password needs at least 8 characters.",
     "mismatch": "The two passwords don't match. Type them again.",
     "finish": "Create the account and log in",
     "usernameHint": "Letters, digits, dot, dash or underscore; 3 at least.",

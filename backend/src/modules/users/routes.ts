@@ -9,6 +9,7 @@ import { checkKey, refreshProgress } from '../ra/progress.js';
 import { checkScreenScraper, checkTheGamesDb } from '../scrape/service.js';
 import { decrypt, encrypt } from '../../lib/crypto.js';
 import { HttpError, intParam } from '../../lib/http.js';
+import { newPassword } from '../../lib/password.js';
 import { DEFAULT_PERMISSIONS, PERMISSIONS, normalizePermissions } from '../../lib/permissions.js';
 import { me, requireAdmin } from '../auth/middleware.js';
 import { issueTokens } from '../auth/routes.js';
@@ -79,7 +80,7 @@ usersRouter.patch('/me', async (req, res) => {
       email: z.email().optional(),
       locale: localeSchema.optional(),
       currentPassword: z.string().optional(),
-      newPassword: z.string().min(1).max(512).optional(),
+      newPassword: newPassword.optional(),
       ssUser: z.string().nullable().optional(),
       ssPassword: z.string().nullable().optional(),
       raUser: z.string().nullable().optional(),
@@ -147,7 +148,7 @@ usersRouter.post('/', requireAdmin, async (req, res) => {
     .object({
       username: z.string().min(3).max(64).regex(/^[a-zA-Z0-9_.-]+$/),
       email: z.email(),
-      password: z.string().min(1),
+      password: newPassword,
       role: z.enum(['ADMIN', 'USER']).default('USER'),
       permissions: permissionsSchema.optional(),
     })
@@ -167,13 +168,17 @@ usersRouter.post('/', requireAdmin, async (req, res) => {
 
 usersRouter.patch('/:id', requireAdmin, async (req, res) => {
   const body = z
-    .object({ role: z.enum(['ADMIN', 'USER']).optional(), password: z.string().min(1).optional(), permissions: permissionsSchema.optional() })
+    .object({ role: z.enum(['ADMIN', 'USER']).optional(), password: newPassword.optional(), permissions: permissionsSchema.optional() })
     .parse(req.body);
   const data: Record<string, unknown> = {};
   if (body.role) data.role = body.role;
   if (body.password) data.passwordHash = await bcrypt.hash(body.password, 10);
   if (body.permissions) data.permissions = body.permissions;
-  res.json(await prisma.user.update({ where: { id: intParam(req) }, data, select: publicUser }));
+  const id = intParam(req);
+  const updated = await prisma.user.update({ where: { id }, data, select: publicUser });
+  // A new password ends the sessions opened with the old one
+  if (body.password) await prisma.refreshToken.deleteMany({ where: { userId: id } });
+  res.json(updated);
 });
 
 usersRouter.delete('/:id', requireAdmin, async (req, res) => {

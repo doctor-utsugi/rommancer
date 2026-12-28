@@ -109,7 +109,7 @@ test('installer: the administrator only while no user exists; server settings wi
   const call = (method: string, route: string, body?: object) =>
     fetch(base + route, { method, headers: { Authorization: `Bearer ${signAccess(admin)}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
   try {
-    assert.equal((await fetch(`${base}/setup/admin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'intruder', password: 'pw' }) })).status, 409);
+    assert.equal((await fetch(`${base}/setup/admin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'intruder', password: 'intruder-pw' }) })).status, 409);
     assert.equal((await prisma.user.count({ where: { username: 'intruder' } })), 0);
 
     const before = await (await call('GET', '/admin/settings/server')).json();
@@ -230,7 +230,7 @@ test('console installer: the same two steps as the web one, in Spanish, against 
       'es',
       u.hostname, u.port, shadow, decodeURIComponent(u.username), 'not-the-password',
       '', '', '', '', decodeURIComponent(u.password),
-      'boss', '', 'pw-1', 'pw-2', 'abc', 'abc',
+      'boss', '', 'password-1', 'password-2', 'password-3', 'password-3',
       'roms.example.com', 'https://roms.example.com/',
     ];
     const cli = spawn('sh', [path.join(backend, '..', 'deploy', 'install.sh'), base, '--plain'], { env: cleanEnv({}), stdio: ['pipe', 'pipe', 'pipe'] });
@@ -249,7 +249,7 @@ test('console installer: the same two steps as the web one, in Spanish, against 
     assert.doesNotMatch(out, /pw-2|abc/, 'passwords are never shown');
 
     // Any password goes: no length rule beyond not being empty
-    const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'boss', password: 'abc' }) });
+    const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'boss', password: 'password-3' }) });
     assert.equal(login.status, 200);
     const auth = { Authorization: `Bearer ${(await login.json()).accessToken}` };
     const me = await (await fetch(`${base}/api/v1/users/me`, { headers: auth })).json();

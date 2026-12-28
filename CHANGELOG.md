@@ -3,6 +3,17 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.116.5 (2026-12-28)
+
+Security fixes: update soon if other people have an account on your server.
+
+- Only administrators can add devices that are a folder of the server or that the server reaches over SSH. Those that
+  other users had added stop working; consoles with the app and the desktop app are not affected.
+- The limit of failed logins counts attempts sent at the same time, and counts each visitor's address on its own: a
+  stranger's failures no longer lock everyone out.
+- When an administrator changes a user's password, that user's open sessions end.
+- New passwords need at least 8 characters. Existing shorter ones still work.
+
 ## 1.116.4 (2026-12-28)
 
 - Dialogs with long buttons, such as the one about the RetroAchievements Web API Key, no longer spill out of their box.

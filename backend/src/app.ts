@@ -29,7 +29,8 @@ import { journeysRouter, journeysAgentRouter } from './modules/journeys/routes.j
 export function createApp() {
   const app = express();
   app.set('json replacer', jsonReplacer);
-  app.set('trust proxy', 'loopback');
+  // The proxies in front (nginx in its container, the host's own) have private addresses: req.ip is the visitor's
+  app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
   app.disable('x-powered-by');
   // CORS closed except for configured origins
   app.use(cors({ origin: (origin, cb) => cb(null, !!origin && env.corsOrigins.includes(origin)) }));

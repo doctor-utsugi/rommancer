@@ -216,6 +216,7 @@ function AdminStep({ total }: { total: number }) {
     const missing = (['username', 'password'] as const).find((k) => !form[k].trim())
     if (missing) return setProblem({ key: 'setup.required', params: { field: t(labels[missing]) } })
     if (!USERNAME.test(form.username)) return setProblem({ key: 'setup.invalidUsername' })
+    if (form.password.length < 8) return setProblem({ key: 'setup.shortPassword' })
     if (form.password !== form.confirm) return setProblem({ key: 'setup.mismatch' })
     if (!PUBLIC_URL.test(form.publicUrl.trim())) return setProblem({ key: 'setup.badUrl' })
     setBusy(true)

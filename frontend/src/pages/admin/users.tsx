@@ -168,7 +168,7 @@ export function AdminUsersPage() {
           <Field label={t('common.email')}>
             <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </Field>
-          <Field label={t('common.password')}>
+          <Field label={t('common.password')} hint={t('setup.shortPassword')}>
             <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           </Field>
           <Field label={t('common.role')}>
