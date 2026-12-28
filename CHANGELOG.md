@@ -3,6 +3,10 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.116.4 (2026-12-28)
+
+- Dialogs with long buttons, such as the one about the RetroAchievements Web API Key, no longer spill out of their box.
+
 ## 1.116.3 (2026-12-28)
 
 - A zipped game the server already has no longer shows as missing on a device, and sending it again adds nothing to the

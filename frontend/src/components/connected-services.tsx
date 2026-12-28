@@ -209,7 +209,7 @@ function RetroAchievementsBlock() {
       )}
 
       <Dialog open={help} onOpenChange={setHelp}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t('more.profile.raKeyTitle')}</DialogTitle>
             <DialogDescription>{t('more.profile.raKeyIntro')}</DialogDescription>
