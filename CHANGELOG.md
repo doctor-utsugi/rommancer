@@ -7,6 +7,7 @@ your version and the newest one.
 
 - Desktop app 0.15.2: when a game cannot be sent to the server, the app says why (such as an account without permission
   to upload) instead of doing nothing.
+- Desktop app: the scrollbar no longer covers the ticks of the games the server has.
 
 ## 1.116.1 (2026-12-28)
 

@@ -135,6 +135,12 @@ label.check input {
   color: var(--ok);
 }
 
+.game > .ok {
+  flex: none;
+  font-size: 16px;
+  font-weight: 700;
+}
+
 .error {
   color: var(--danger);
   white-space: pre-wrap;
@@ -383,6 +389,8 @@ ul.cards.nested {
 .games {
   max-height: 55vh;
   overflow-y: auto;
+  /* The scrollbar is drawn over the rows, on top of the ticks */
+  padding-right: 18px;
   display: flex;
   flex-direction: column;
 }
