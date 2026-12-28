@@ -8,6 +8,7 @@ import { toastPulls } from '@/lib/pulls'
 import { authUrl, del, get, post, put } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { Input } from '@/components/ui/input'
+import { DeviceArt } from '@/components/device-art'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -18,8 +19,9 @@ import { VerifiedUpload } from '@/pages/upload'
 import { ListFormDialog } from './lists'
 import { DeriveWizard } from '@/components/derive-wizard'
 import { BulkAddDialog } from '@/components/bulk-add'
+import { AddGamesDialog } from '@/components/add-games'
 
-type DialogKind = 'edit' | 'bulk' | 'share' | 'derive' | 'zip' | 'device' | null
+type DialogKind = 'edit' | 'add' | 'bulk' | 'share' | 'derive' | 'zip' | 'device' | null
 
 export function ListPage() {
   const { id } = useParams()
@@ -123,9 +125,14 @@ export function ListPage() {
           </Button>
         )}
         {list.canEdit && !list.parentListId && (
-          <Button variant="outline" size="sm" onClick={() => setDialog('bulk')}>
-            {t('more.bulk.button')}
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={() => setDialog('add')}>
+              {t('more.addGames.button')}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setDialog('bulk')}>
+              {t('more.bulk.button')}
+            </Button>
+          </>
         )}
         {isOwner && (
           <Button variant="outline" size="sm" onClick={() => setDialog('share')}>
@@ -309,6 +316,21 @@ export function ListPage() {
       )}
       {dialog === 'edit' && <ListFormDialog list={list} onClose={() => setDialog(null)} onSaved={() => void refetch()} />}
       {dialog === 'share' && <ShareDialog list={list} onClose={() => setDialog(null)} onSaved={() => void refetch()} />}
+      {dialog === 'add' && (
+        <AddGamesDialog
+          listId={list.id}
+          listName={isFavorites ? t('more.fav.listName') : list.name}
+          // A romhack or an unidentified file of a game is not the game itself
+          inList={new Set(list.items.flatMap((i: any) => (i.gameId && i.kind !== 'hack' && i.kind !== 'unknown' ? [i.gameId] : [])))}
+          onClose={(added) => {
+            setDialog(null)
+            if (!added) return
+            void refetch()
+            void qc.invalidateQueries({ queryKey: ['list-progress', list.id] })
+            if (isFavorites) void qc.invalidateQueries({ queryKey: ['games'] })
+          }}
+        />
+      )}
       {dialog === 'bulk' && <BulkAddDialog listId={list.id} onClose={() => {
         setDialog(null)
         void refetch()
@@ -427,6 +449,7 @@ function DeviceDialog({ list, onClose }: { list: any; onClose(): void }) {
     try {
       await put(`/devices/by-list/${list.id}`, { deviceIds: chosen })
       void qc.invalidateQueries({ queryKey: ['list-devices', list.id] })
+      void qc.invalidateQueries({ queryKey: ['list-progress', list.id] })
       toast.success(t('more.listDevices.saved'))
       // Before anything is copied: say where it does not fit, with the way to choose what to leave out
       for (const id of chosen) {
@@ -513,20 +536,57 @@ function DeviceDialog({ list, onClose }: { list: any; onClose(): void }) {
   )
 }
 
-/** How much of the list each console that keeps it already has */
+interface ListDevice {
+  deviceId: number
+  name: string
+  console: { name: string; formFactor: string }
+  firmware: string
+  downloading: boolean
+  have: number
+  total: number
+}
+
+/** The consoles that keep the list, a small card each with how much of it they already have */
 function ListDevicesProgress({ listId }: { listId: number }) {
   const { t } = useTranslation()
-  const progress = useQuery({ queryKey: ['list-progress', listId], queryFn: () => get<{ deviceId: number; name: string; have: number; total: number }[]>(`/devices/by-list/${listId}/progress`) })
+  const progress = useQuery({ queryKey: ['list-progress', listId], queryFn: () => get<ListDevice[]>(`/devices/by-list/${listId}/progress`) })
   if (!progress.data?.length) return null
   return (
-    <div className="flex flex-wrap gap-2 pt-1">
-      {progress.data.map((p) => (
-        <Link key={p.deviceId} to={`/devices/${p.deviceId}`}>
-          <Badge variant={p.total && p.have === p.total ? 'default' : 'outline'}>
-            {p.name}: {t('more.device.listProgress', { have: p.have, total: p.total, pct: p.total ? Math.round((100 * p.have) / p.total) : 0 })}
-          </Badge>
-        </Link>
-      ))}
+    <div className="grid max-w-4xl grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-2.5 pt-2">
+      {progress.data.map((p) => {
+        const missing = p.total - p.have
+        const full = p.total > 0 && missing === 0
+        return (
+          <Link key={p.deviceId} to={`/devices/${p.deviceId}`} className="flex flex-col gap-2.5 rounded-lg border bg-card px-3.5 py-3 text-sm text-foreground transition-colors hover:bg-muted/50">
+            <span className="flex items-center gap-2.5">
+              <DeviceArt consoleName={p.console.name} firmwareSlug={p.firmware} formFactor={p.console.formFactor} className="h-10 w-15" />
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">{p.name}</span>
+                <span className="block truncate text-xs text-muted-foreground">{p.console.name}</span>
+              </span>
+            </span>
+            <span className="space-y-1.5 text-[13px]">
+              {full ? (
+                <span className="flex items-center gap-1.5 font-medium text-green-700 dark:text-green-500">
+                  <Check className="size-4" aria-hidden />
+                  {t('more.device.listAll', { total: p.total })}
+                </span>
+              ) : (
+                <span className="flex justify-between gap-2">
+                  <span className="font-medium">{t('more.device.listHave', { have: p.have, total: p.total })}</span>
+                  {missing > 0 && <span className="text-muted-foreground">{p.downloading ? t('more.device.listCopying') : t('more.device.listMissing', { n: missing })}</span>}
+                </span>
+              )}
+              <span className="block h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+                <span
+                  className={`block h-full ${full ? 'bg-green-700 dark:bg-green-500' : p.downloading ? 'bg-blue-600' : 'bg-amber-600'}`}
+                  style={{ width: `${p.total ? (100 * p.have) / p.total : 0}%` }}
+                />
+              </span>
+            </span>
+          </Link>
+        )
+      })}
     </div>
   )
 }

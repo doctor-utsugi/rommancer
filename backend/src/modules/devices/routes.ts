@@ -290,6 +290,12 @@ devicesRouter.get('/:id/sync-state', async (req, res) => {
   });
 });
 
+/** The download of list games a device has under way, if any */
+function liveDownload(deviceId: number) {
+  const dl = romDownloads.get(deviceId);
+  return dl && dl.at && (dl.current || Date.now() - dl.at < 120_000) ? dl : null;
+}
+
 /**
  * How far the console is from what its lists ask, by its last inventory: games still to copy to it (they go when
  * the user downloads them on the console), roms to delete (at its next sync, when it deletes roms in no list) and
@@ -301,8 +307,7 @@ async function listsPending(d: Awaited<ReturnType<typeof ownDevice>>) {
   const plan = await devicePlan(d);
   const missing = plan.files.filter((f) => !f.excluded && !f.present);
   const prune = d.pruneRoms ? await prunePlan(d) : null;
-  const dl = romDownloads.get(d.id);
-  const live = dl && dl.at && (dl.current || Date.now() - dl.at < 120_000) ? dl : null;
+  const live = liveDownload(d.id);
   return {
     copy: missing.length,
     copyBytes: missing.reduce((n, f) => n + f.size, 0),
@@ -588,7 +593,15 @@ devicesRouter.get('/by-list/:listId/progress', async (req, res) => {
   const out = [];
   for (const r of rows) {
     const d = await ownDevice(r.deviceId, me(req));
-    out.push({ deviceId: d.id, name: d.name, inventoryAt: d.inventoryAt, ...(await listProgress(list.id, d)) });
+    out.push({
+      deviceId: d.id,
+      name: d.name,
+      console: { name: d.console.name, formFactor: d.console.formFactor },
+      firmware: d.firmware.slug,
+      downloading: !!liveDownload(d.id),
+      inventoryAt: d.inventoryAt,
+      ...(await listProgress(list.id, d)),
+    });
   }
   res.json(out);
 });

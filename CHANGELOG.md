@@ -3,6 +3,13 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.118.0 (2026-12-29)
+
+- A list's page has an "Add games" button: search the games on the server, add them with a click and go on to the next
+  one without leaving the list. Those already in it are marked.
+- The consoles that keep a list are now small cards with their picture, their model and how many of its games they have.
+  They also say when a console is copying games or how many it still lacks.
+
 ## 1.117.1 (2026-12-29)
 
 - Turning the deletion of games in no list on or off on a console now takes effect at once. The part that runs in the

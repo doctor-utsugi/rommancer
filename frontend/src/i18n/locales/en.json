@@ -525,6 +525,18 @@
       "wanted_one": "{{count}} game will be deleted at the next sync, once the server has it.",
       "wanted_other": "{{count}} games will be deleted at the next sync, once the server has them."
     },
+    "addGames": {
+      "button": "Add games",
+      "title": "Add games to {{name}}",
+      "search": "Search games",
+      "none": "No games found on the server.",
+      "inList": "In the list",
+      "add": "Add",
+      "addOne": "Add {{title}}",
+      "first": "Showing {{shown}} of {{total}}. Search by name to find the rest.",
+      "added": "{{n}} added",
+      "done": "Done"
+    },
     "bulk": {
       "button": "Add games in bulk",
       "title": "Add games in bulk",
@@ -1146,7 +1158,7 @@
       "ssh": "SSH: {{address}}",
       "sshAt": "last SSH access",
       "send": "Send games",
-      "listAll": "Create list",
+      "listAll": "All {{total}}",
       "listName": "{{name}} games",
       "listDescription": "The games {{name}} had on {{date}}.",
       "listHelp_one": "A new list with the game this console has, whether or not the server has it.",
@@ -1217,7 +1229,10 @@
         "failed": "Error"
       },
       "open": "Open console",
-      "noRoms": "The console sent an empty list: there are no games in {{dir}}. Android app 0.9.19 or later finds ES-DE's folder or a ROMs folder on the SD card by itself: update it and sync. You can also set it in Devices › Edit › Roms folder, as a full path (for example /storage/XXXX-XXXX/ROMs)."
+      "noRoms": "The console sent an empty list: there are no games in {{dir}}. Android app 0.9.19 or later finds ES-DE's folder or a ROMs folder on the SD card by itself: update it and sync. You can also set it in Devices › Edit › Roms folder, as a full path (for example /storage/XXXX-XXXX/ROMs).",
+      "listHave": "{{have}} of {{total}}",
+      "listCopying": "Copying",
+      "listMissing": "{{n}} missing"
     },
     "listUpload": {
       "help": "Drop roms anywhere on the page: new ones are stored in the collection, ones you already have are not uploaded, and all of them are added to this list.",

@@ -525,6 +525,18 @@
       "wanted_one": "{{count}} juego se borrará en la próxima sincronización, cuando el servidor lo tenga.",
       "wanted_other": "{{count}} juegos se borrarán en la próxima sincronización, cuando el servidor los tenga."
     },
+    "addGames": {
+      "button": "Añadir juegos",
+      "title": "Añadir juegos a {{name}}",
+      "search": "Buscar juegos",
+      "none": "No hay juegos así en el servidor.",
+      "inList": "En la lista",
+      "add": "Añadir",
+      "addOne": "Añadir {{title}}",
+      "first": "Se ven {{shown}} de {{total}}. Busca por nombre para encontrar el resto.",
+      "added": "Añadidos: {{n}}",
+      "done": "Listo"
+    },
     "bulk": {
       "button": "Añadir juegos en lote",
       "title": "Añadir juegos en lote",
@@ -1146,7 +1158,7 @@
       "ssh": "SSH: {{address}}",
       "sshAt": "último acceso por SSH",
       "send": "Enviar juegos",
-      "listAll": "Crear lista",
+      "listAll": "Los {{total}}",
       "listName": "Juegos de {{name}}",
       "listDescription": "Los juegos que tenía {{name}} el {{date}}.",
       "listHelp_one": "Una lista nueva con el juego que tiene esta consola, esté o no en el servidor.",
@@ -1217,7 +1229,10 @@
         "failed": "Error"
       },
       "open": "Ver consola",
-      "noRoms": "La consola ha enviado su lista vacía: no hay juegos en {{dir}}. La app de Android 0.9.19 o posterior busca sola la carpeta de ES-DE o una carpeta ROMs en la tarjeta SD: actualízala y sincroniza. También puedes indicarla en Dispositivos › Editar › Carpeta de roms, con su ruta completa (por ejemplo /storage/XXXX-XXXX/ROMs)."
+      "noRoms": "La consola ha enviado su lista vacía: no hay juegos en {{dir}}. La app de Android 0.9.19 o posterior busca sola la carpeta de ES-DE o una carpeta ROMs en la tarjeta SD: actualízala y sincroniza. También puedes indicarla en Dispositivos › Editar › Carpeta de roms, con su ruta completa (por ejemplo /storage/XXXX-XXXX/ROMs).",
+      "listHave": "{{have}} de {{total}}",
+      "listCopying": "Copiando",
+      "listMissing": "Faltan {{n}}"
     },
     "listUpload": {
       "help": "Arrastra roms a cualquier parte de la página: las nuevas se guardan en la colección, las que ya tienes no se suben, y todas se añaden a esta lista.",
