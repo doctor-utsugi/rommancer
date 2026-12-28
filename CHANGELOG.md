@@ -3,6 +3,14 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.114.0 (2026-12-28)
+
+- BananaOS gets the Rommancer Sync screen that Knulli has: open Ports > Rommancer Sync to set the server, log in, sync,
+  browse games, settle conflicts and change the settings with the buttons.
+- On the consoles' Rommancer Sync screen, a wrong password asks for it again instead of going back to the menu. SELECT
+  goes back to the username.
+- If you installed the BananaOS package of 1.113.0, unzip the new one over it.
+
 ## 1.113.0 (2026-12-28)
 
 - BananaOS (Anbernic RG DS and RG DS Plus) joins the consoles that run Rommancer Sync. Its package is in Guides &

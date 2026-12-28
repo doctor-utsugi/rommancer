@@ -914,7 +914,7 @@
         "steps": [
           "Descarga el paquete: ya lleva tu servidor y tu cuenta.",
           "Descomprímelo en la raíz de la partición BANANA de la tarjeta.",
-          "En la consola, con la WiFi encendida: Ports → Rommancer Sync. Se vincula sola y hace la primera sincronización; mientras tanto la pantalla se queda oscura.",
+          "En la consola, con la WiFi encendida: Ports → Rommancer Sync. Se vincula sola y abre su menú: elige Sync now para la primera sincronización.",
           "Reinicia la consola: desde entonces sincroniza en segundo plano y trae cada partida antes de abrir su juego."
         ]
       },

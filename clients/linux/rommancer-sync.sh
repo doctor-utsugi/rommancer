@@ -26,7 +26,7 @@
 #                                   so any computer with this script can sync it. Without a command: sync.
 set -u
 # Raised with every change of this client (any change reaches devices: they update by content, not by this)
-CLIENT_VERSION=1.93.0
+CLIENT_VERSION=1.94.0
 # A clock before this date is surely wrong (no battery-backed clock); kept apart from the version, which may run ahead
 CLOCK_MIN=20261001
 # Onion keeps curl (with TLS) and friends outside the default PATH
@@ -2115,6 +2115,8 @@ conflict_ask() {
   IFS="$TAB" read -r _ _ c_game c_kind _ _ c_dev _ c_mine c_theirs c_tz c_base c_newer <<EOF2
 $1
 EOF2
+  # BananaOS gives this 3 seconds and no screen before a game: the conflict waits for the app
+  if [ -d "$BANANA" ]; then return 255; fi
   if [ -f "$DIR/rommancer-ui.py" ] && [ ! -x "$ONION_BIN/prompt" ] && command -v python3 >/dev/null 2>&1; then
     tm=""; command -v timeout >/dev/null 2>&1 && [ -n "${2:-}" ] && tm="timeout 180"
     # The answer is what it prints, never its exit code (a failure must not read as a choice)

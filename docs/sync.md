@@ -37,7 +37,7 @@ Alternatives for unattended setups:
 | Knulli, Batocera, ROCKNIX | `rommancer-sync.sh` + `rommancer-ui.py` | pygame app; buttons come from EmulationStation's `es_input.cfg` |
 | ArkOS, dArkOS | `rommancer-sync.sh` in `/roms/rommancer`, launcher in Options > Tools | the launcher links, installs and syncs (runs the client with `sudo`) |
 | NextUI | `rommancer-sync.sh` in `/mnt/SDCARD/rommancer`, `Tools/<platform>/Rommancer Sync.pak` | the pak links, installs and syncs |
-| BananaOS | `rommancer-sync.sh` in `/data/rommancer`, launcher in Ports | the launcher links, installs and syncs with the screen dark (BananaOS has no pygame); the rest is done in the web app |
+| BananaOS | `rommancer-sync.sh` + `rommancer-ui.py` in `/data/rommancer`, launcher in Ports | the same app; BananaOS has no pygame, so `pygame_sdl.py` stands in for it over the system's SDL2 |
 | muOS, PCs | `rommancer-sync.sh` | command line (`link`, `sync`, `daemon`) |
 | Android | `clients/android` (Kotlin, Compose) | two-column screen like the pygame app, gamepad navigation |
 | SD card only (Nintendo DS with TWiLight Menu++, consoles without network) | `rommancer-sync.sh sd MOUNT` on a computer | command line |

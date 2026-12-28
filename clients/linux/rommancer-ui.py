@@ -512,7 +512,7 @@ SUM_ICONS = {"saves-up": "up", "states-up": "up", "games-sent": "up", "saves-dow
              "games-down": "down", "conflicts": "warn", "errors": "warn", "games-nospace": "warn"}
 # When games just downloaded show, by firmware (the "games-show" line)
 GAMES_SHOW = {"onion": "show_close", "knulli": "show_close", "batocera": "show_close", "rocknix": "show_close",
-              "arkos": "show_arkos", "muos": "show_list", "nextui": "show_list"}
+              "arkos": "show_arkos", "muos": "show_list", "nextui": "show_list", "bananaos": "show_list"}
 
 
 def summary_facts(lines):
@@ -1252,8 +1252,8 @@ class App:
             if a in ("b", "quit"):
                 return a, None
 
-    def keyboard(self, title, value="", secret=False):
-        """The on-screen keyboard: the text on START, None on SELECT"""
+    def keyboard(self, title, value="", secret=False, error=""):
+        """The on-screen keyboard: the text on START, None on SELECT. ERROR fills the box until something is typed"""
         row, col, upper = 0, 0, False
         while True:
             s = self.screen
@@ -1264,7 +1264,10 @@ class App:
             txt = shown + "_"
             while s.font.size(txt)[0] > box.w - 20 and len(txt) > 1:
                 txt = txt[1:]
-            s.text(txt, (box.x + 10, box.y + 6))
+            if error and not value:
+                s.text(error, (box.x + 10, box.y + 6), color=BAD)
+            else:
+                s.text(txt, (box.x + 10, box.y + 6))
             kw, kh = (s.w - 60) // 10, int(s.h * 0.1)
             for r, line in enumerate(INPUT_KEYS):
                 for c, ch in enumerate(line):
@@ -1376,16 +1379,29 @@ class App:
         if not self.check_server():
             return
         user = self.keyboard(T["user"])
-        if not user:
+        password = error = ""
+        while user:
+            password = self.keyboard(T["password"], password, secret=True, error=error)
+            error = ""
+            if password is None:
+                # SELECT goes back to the username, which may be the wrong one
+                user, password = self.keyboard(T["user"], user), ""
+                continue
+            self.message(T["checking"], wait=False)
+            try:
+                resp = call(self.server, "/link/login", {**self.device_form(), "username": user, "password": password})
+                break
+            except ApiError as e:
+                if e.status == 401:
+                    password, error = "", self.api_error(e)
+                else:
+                    self.message(self.api_error(e), BAD)
+            except OSError as e:
+                self.message(T["error"].format(msg=e), BAD)
+        else:
             return
-        password = self.keyboard(T["password"], secret=True)
-        if password is None:
-            return
-        self.message(T["checking"], wait=False)
         try:
-            self.finish_link(call(self.server, "/link/login", {**self.device_form(), "username": user, "password": password}))
-        except ApiError as e:
-            self.message(self.api_error(e), BAD)
+            self.finish_link(resp)
         except OSError as e:
             self.message(T["error"].format(msg=e), BAD)
 
