@@ -33,6 +33,7 @@ import { Button } from '@/components/ui/button'
 import i18n, { setLanguage } from '@/i18n'
 import { LOCALES } from '@/i18n/locales'
 import { patch } from '@/lib/api'
+import { GamePreviewCard } from '@/components/game-preview'
 import { ActivityDock } from '@/components/activity'
 import { UpdateGate } from '@/components/update-gate'
 import { useUpdateSeen } from '@/lib/update-seen'
@@ -128,6 +129,7 @@ export function Layout() {
           <Outlet />
         </main>
         <ActivityDock />
+        <GamePreviewCard />
       </div>
     </UpdateGate>
   )

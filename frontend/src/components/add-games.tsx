@@ -7,6 +7,7 @@ import { authUrl, get, post, type Paged } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { GameHover } from '@/components/game-preview'
 import { SystemSelect, errMsg } from '@/components/common'
 
 interface Found {
@@ -75,9 +76,9 @@ export function AddGamesDialog({ listId, listName, inList, onClose }: { listId: 
                     {g.cover ? <img src={authUrl(g.cover)} alt="" className="h-full w-full object-cover" loading="lazy" /> : <ImageOff className="size-4 text-muted-foreground" />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium" title={g.title}>
+                    <GameHover gameId={g.id} render={<span className="block truncate font-medium" title={g.cover ? undefined : g.title} />}>
                       {g.title}
-                    </span>
+                    </GameHover>
                     <span className="block truncate text-xs text-muted-foreground">
                       {g.system.name}
                       {g.releaseYear ? ` · ${g.releaseYear}` : ''}

@@ -42,7 +42,7 @@ export function AdminReviewPage() {
       {!!data?.lowConfidence && (
         <p className="mb-4 text-sm">
           {t('more.review.lowConfidence', { count: data.lowConfidence })}{' '}
-          <Link className="text-primary underline" to="/games?lowConfidence=1">
+          <Link className="text-primary underline" to="/games?status=all&lowConfidence=1">
             {t('more.review.seeLow')}
           </Link>
         </p>

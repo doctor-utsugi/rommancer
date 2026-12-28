@@ -124,6 +124,21 @@ collectionRouter.get('/games', async (req, res) => {
   });
 });
 
+// What the web shows while the mouse rests on a game: a picture of it being played, or the best there is
+collectionRouter.get('/games/:id/preview', async (req, res) => {
+  const g = await prisma.game.findUnique({
+    where: { id: intParam(req) },
+    select: {
+      title: true, releaseYear: true, developer: true, publisher: true, genre: true,
+      system: { select: { name: true } },
+      media: { where: { type: { in: ['SCREENSHOT', 'TITLE', 'COVER'] } }, orderBy: { id: 'asc' }, select: { id: true, type: true } },
+    },
+  });
+  if (!g) throw notFound();
+  const pic = (['SCREENSHOT', 'TITLE', 'COVER'] as const).map((type) => g.media.find((m) => m.type === type)).find(Boolean);
+  res.json({ title: g.title, system: g.system.name, year: g.releaseYear, company: g.developer ?? g.publisher, genre: g.genre, image: pic ? `/api/v1/media/${pic.id}` : null });
+});
+
 collectionRouter.get('/games/:id', async (req, res) => {
   const g = await prisma.game.findUnique({
     where: { id: intParam(req) },

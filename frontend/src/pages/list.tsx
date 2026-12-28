@@ -19,6 +19,7 @@ import { VerifiedUpload } from '@/pages/upload'
 import { ListFormDialog } from './lists'
 import { DeriveWizard } from '@/components/derive-wizard'
 import { BulkAddDialog } from '@/components/bulk-add'
+import { GameHover } from '@/components/game-preview'
 import { AddGamesDialog } from '@/components/add-games'
 
 type DialogKind = 'edit' | 'add' | 'bulk' | 'share' | 'derive' | 'zip' | 'device' | null
@@ -249,6 +250,10 @@ export function ListPage() {
                     <span className="block truncate font-medium" title={i.title}>
                       {i.title}
                     </span>
+                  ) : i.kind === 'rom' || i.kind === 'game' ? (
+                    <GameHover gameId={i.gameId} render={<Link className="block truncate font-medium hover:underline" title={i.cover ? undefined : i.title} to={`/games/${i.gameId}`} />}>
+                      {i.gameTitle ?? i.title}
+                    </GameHover>
                   ) : (
                     <Link className="block truncate font-medium hover:underline" title={i.title} to={i.kind === 'work' ? `/works/${i.workId}` : `/games/${i.gameId}`}>
                       {i.gameTitle ?? i.title}

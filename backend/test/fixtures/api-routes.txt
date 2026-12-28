@@ -97,6 +97,7 @@ GET /api/v1/franchises/:id
 GET /api/v1/games
 GET /api/v1/games/:id
 GET /api/v1/games/:id/play
+GET /api/v1/games/:id/preview
 GET /api/v1/hacks
 GET /api/v1/hacks/:id/download
 GET /api/v1/hacks/:id/play

@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ImageOff, LayoutGrid, List, Play, Star, Trophy } from 'lucide-react'
 import { authUrl, get, post, type Paged } from '@/lib/api'
+import { GameHover } from '@/components/game-preview'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -75,7 +76,7 @@ export function GamesPage() {
   const { can } = useAuth()
   const [params, setParams] = useSearchParams()
   const systemId = params.get('systemId') ?? ''
-  const status = params.get('status') ?? 'all'
+  const status = params.get('status') ?? 'owned'
   const region = params.get('region') ?? ''
   const ra = params.get('ra') === '1'
   const favorites = params.get('favorites') === '1'
@@ -213,10 +214,10 @@ export function GamesPage() {
                 <TableCell>
                   <Checkbox checked={selected.has(g.id)} onCheckedChange={() => toggle(g.id)} />
                 </TableCell>
-                <TableCell className="truncate font-medium" title={g.title}>
-                  <Link className="hover:underline" to={`/games/${g.id}`}>
+                <TableCell className="truncate font-medium" title={g.cover ? undefined : g.title}>
+                  <GameHover gameId={g.id} render={<Link className="hover:underline" to={`/games/${g.id}`} />}>
                     {g.title}
-                  </Link>
+                  </GameHover>
                 </TableCell>
                 <TableCell className="truncate">{g.system.name}</TableCell>
                 <TableCell>{g.releaseYear ?? ''}</TableCell>
@@ -252,7 +253,7 @@ export function GamesPage() {
               <div className="absolute top-2 left-2 z-10">
                 <Checkbox checked={selected.has(g.id)} onCheckedChange={() => toggle(g.id)} className="bg-background" />
               </div>
-              <Link to={`/games/${g.id}`}>
+              <GameHover gameId={g.id} side="right" render={<Link className="block" to={`/games/${g.id}`} />}>
                 <div className="flex aspect-[3/4] items-center justify-center bg-muted">
                   {g.cover ? (
                     <img src={authUrl(g.cover)} alt="" className="h-full w-full object-contain" loading="lazy" />
@@ -261,7 +262,7 @@ export function GamesPage() {
                   )}
                 </div>
                 <div className="space-y-1 p-3">
-                  <p className="line-clamp-2 text-sm font-medium" title={g.title}>
+                  <p className="line-clamp-2 text-sm font-medium" title={g.cover ? undefined : g.title}>
                     {g.title}
                   </p>
                   <p className="text-xs text-muted-foreground">{g.system.name}</p>
@@ -278,7 +279,7 @@ export function GamesPage() {
                     {g.groupConfidence === 'low' && <Badge variant="outline">{t('more.tags.lowConfidence')}</Badge>}
                   </div>
                 </div>
-              </Link>
+              </GameHover>
             </div>
           ))}
         </div>

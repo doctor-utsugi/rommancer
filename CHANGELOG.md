@@ -3,6 +3,12 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.119.0 (2026-12-29)
+
+- Resting the mouse on a game shows a picture of it with its name, system, year, company and genre: in Games, in a
+  list's page and when adding games to a list. Games without pictures show nothing.
+- Games opens with "Only what I have" chosen. The whole catalog is one click away in the same menu.
+
 ## 1.118.0 (2026-12-29)
 
 - A list's page has an "Add games" button: search the games on the server, add them with a click and go on to the next
