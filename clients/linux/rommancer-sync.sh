@@ -26,7 +26,7 @@
 #                                   so any computer with this script can sync it. Without a command: sync.
 set -u
 # Raised with every change of this client (any change reaches devices: they update by content, not by this)
-CLIENT_VERSION=1.97.0
+CLIENT_VERSION=1.97.1
 # A clock before this date is surely wrong (no battery-backed clock); kept apart from the version, which may run ahead
 CLOCK_MIN=20261001
 # Onion keeps curl (with TLS) and friends outside the default PATH
@@ -100,7 +100,9 @@ GAME_UP_MSG=0
 # PRUNE_ROMS=1 deletes roms that are in none of the lists the console has (cmd_prune). The console owns it:
 # a change made here or an answer to one made in the web app leaves $STATE/prune-set until the server hears it
 PRUNE_ROMS=0
-[ -f "$SETTINGS" ] && . "$SETTINGS"
+# Read again before each sync and deletion: the screens change it while the daemon runs
+read_settings() { [ ! -f "$SETTINGS" ] || . "$SETTINGS"; }
+read_settings
 set_setting() { grep -v "^$1=" "$SETTINGS" 2>/dev/null > "$WORK/settings"; echo "$1=$2" >> "$WORK/settings"; mv "$WORK/settings" "$SETTINGS"; }
 # Installer packages bring the server address (and a one-time enrolment token) next to the script
 [ -z "$SERVER" ] && [ -f "$DIR/server.txt" ] && SERVER="$(head -n 1 "$DIR/server.txt" | tr -d '\r ')"
@@ -939,6 +941,7 @@ cmd_sync() {
   fix_clock
   mark_version
   banana_ds
+  read_settings
   inv_at="$(date +%s)"
   build_request "$req" || { log "server unreachable"; sync_failed; drop_lock; return 1; }
   progress server 0 0
@@ -1571,6 +1574,7 @@ own_lock() {
 prune_due() { [ -f "$STATE/loose" ] || { [ "$PRUNE_ROMS" = 1 ] && [ ! -f "$STATE/prune-ask" ]; }; }
 cmd_prune() {
   need_link
+  read_settings
   prune_due || return 0
   playing && return 0
   own_lock prune || return 0

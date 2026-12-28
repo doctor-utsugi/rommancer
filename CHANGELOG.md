@@ -3,6 +3,12 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.117.1 (2026-12-29)
+
+- Turning the deletion of games in no list on or off on a console now takes effect at once. The part that runs in the
+  background kept the old choice until the console restarted: turned on, the server showed it off again; turned off, it
+  could still delete.
+
 ## 1.117.0 (2026-12-29)
 
 - A console's space shows as a bar in three colours, on its page, in Rommancer Sync and in the desktop app: the games
