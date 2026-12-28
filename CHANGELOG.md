@@ -3,6 +3,11 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.116.1 (2026-12-28)
+
+- Desktop app 0.15.1: when the server no longer has this PC among its devices (deleted, or a server made anew), signing
+  in links it again with the folders it had, and the app says so with a button instead of asking to sign in again.
+
 ## 1.116.0 (2026-12-28)
 
 - Android: a list given to the device in the web app, or games added to a list it has, download by themselves, as on

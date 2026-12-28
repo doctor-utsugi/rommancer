@@ -167,6 +167,15 @@ impl DeviceApi {
         }
     }
 
+    /// Whether the server refuses the token; any other failure is an error, as it says nothing about the link
+    pub fn link_rejected(&self) -> Result<bool> {
+        let resp = self.req(reqwest::Method::GET, "/agent/roots").send()?;
+        if resp.status().as_u16() == 401 {
+            return Ok(true);
+        }
+        Self::ok(resp).map(|_| false)
+    }
+
     pub fn get_text(&self, path: &str) -> Result<String> {
         self.get_text_with(path, &[])
     }

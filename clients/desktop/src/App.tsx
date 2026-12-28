@@ -145,6 +145,9 @@ function friendly(e: unknown) {
   return m.length > 140 ? t('errOther') : m
 }
 
+/** A device's sync goes with its own token: a 401 there is about its link, not the user's session */
+const linkLost = (r: Finished | undefined) => !!r && !r.ok && /\b401\b/.test(r.message)
+
 function when(ms: number) {
   const d = new Date(ms)
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
@@ -255,6 +258,8 @@ function Login({ server: initial, onDone }: { server: string; onDone: () => void
     setError('')
     try {
       await invoke('login', { server, username, password, email: signup ? email : null })
+      // The PC's link may be from before the server was made anew: signing in is enough to have it back
+      await invoke('pc_relink').catch(() => {})
       onDone()
     } catch (err) {
       setError(String(err))
@@ -866,7 +871,12 @@ function DeviceHome({
           {queued && <p className="muted small">{t('queuedNote')}</p>}
           {/* The last result would contradict the sync running now */}
           {result && !syncing && <LastSync result={result} onDetails={() => setView('status')} />}
-          {deviceId && <Summary deviceId={deviceId} onSend={() => sync('pulls')} refreshKey={result} busy={syncing} />}
+          {pc && !syncing && linkLost(result) && (
+            <button className="primary" onClick={() => void invoke('pc_relink').catch((e) => setError(friendly(e)))}>
+              {t('relinkPc')}
+            </button>
+          )}
+          {deviceId && !linkLost(result) && <Summary deviceId={deviceId} onSend={() => sync('pulls')} refreshKey={result} busy={syncing} />}
           {children}
         </>
       )}
@@ -965,7 +975,7 @@ function LastSync({ result, onDetails }: { result: Finished; onDetails?: () => v
       ) : (
         !result.ok && (
           <p className="error">
-            {t('syncFailed', { msg: friendly(result.message) })}{' '}
+            {t('syncFailed', { msg: linkLost(result) ? t('errLink') : friendly(result.message) })}{' '}
             {onDetails && (
               <button className="link" onClick={onDetails}>
                 {t('seeDetails')}

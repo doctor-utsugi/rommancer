@@ -1011,6 +1011,63 @@ fn retroarch_read(cfg: String) -> Result<pc::RetroArch, String> {
     Ok(pc::parse(&p, ""))
 }
 
+/// Creates this PC's device in the user's account: its id and token
+fn claim_pc(u: &UserApi, name: &str, root: &str, overrides: &Value) -> anyhow::Result<(u64, String)> {
+    let consoles = u.call("GET", "/devices/consoles", None)?;
+    let console_id = match consoles.as_array().and_then(|a| a.iter().find(|c| c.get("name").and_then(|n| n.as_str()).is_some_and(|n| n.eq_ignore_ascii_case("PC")))) {
+        Some(c) => c.get("id").and_then(|v| v.as_u64()),
+        None => u.call("POST", "/devices/consoles", Some(&serde_json::json!({ "name": "PC", "manufacturer": "PC" })))?.get("id").and_then(|v| v.as_u64()),
+    }
+    .ok_or_else(|| anyhow::anyhow!("no console PC on the server"))?;
+    let firmwares = u.call("GET", "/devices/firmwares", None)?;
+    let firmware_id = firmwares
+        .as_array()
+        .and_then(|a| a.iter().find(|f| f.get("slug").and_then(|s| s.as_str()) == Some("retroarch-desktop")))
+        .and_then(|f| f.get("id").and_then(|v| v.as_u64()))
+        .ok_or_else(|| anyhow::anyhow!("the server has no RetroArch desktop layout"))?;
+    let body = serde_json::json!({
+        "name": name, "firmware": "retroarch-desktop", "root": root, "model": "PC",
+        "consoleId": console_id, "firmwareId": firmware_id, "offline": false, "overrides": overrides.to_string(),
+    });
+    let claim = u.call("POST", "/link/claim", Some(&body))?;
+    let id = claim.get("deviceId").and_then(|v| v.as_u64()).ok_or_else(|| anyhow::anyhow!("no device id"))?;
+    let token = claim.get("token").and_then(|v| v.as_str()).ok_or_else(|| anyhow::anyhow!("no token"))?;
+    Ok((id, token.to_string()))
+}
+
+/// Links this PC again with the folders it had, when the server no longer knows its link (the device was deleted, or
+/// the server is a new one). False when the link still works
+#[tauri::command]
+async fn pc_relink(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    let u = user(&state)?;
+    let Some(old) = state.settings.lock().unwrap().pc.clone().filter(|p| p.server == u.server) else { return Ok(false) };
+    let p = old.clone();
+    let linked = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<Option<(u64, String)>> {
+        if !DeviceApi::new(&p.server, &p.token, RootHeader::Moves(p.root.clone())).link_rejected()? {
+            return Ok(None);
+        }
+        let (root, saves, states, roms) = pc::layout_of(&p.saves_dir, &p.states_dir, &p.roms_dir).map_err(|e| anyhow::anyhow!(e))?;
+        let overrides = serde_json::json!({ "romsRoot": roms, "savesRoot": saves, "statesRoot": states, "savesLayout": p.saves_layout, "statesLayout": p.states_layout });
+        claim_pc(&u, &p.name, &root, &overrides).map(Some)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    persist_session(&app, &state);
+    let Some((id, token)) = linked else { return Ok(false) };
+    {
+        let mut s = state.settings.lock().unwrap();
+        s.pc = Some(pc::PcLink { token, device_id: id, ..old });
+        save_settings(&app, &s);
+    }
+    *state.pc_conflicts.lock().unwrap() = 0;
+    *state.pc_offline.lock().unwrap() = None;
+    state.last.lock().unwrap().remove(pc::KEY);
+    let _ = app.emit("pc-state", ());
+    let _ = start_sync(&app, &state, pc::KEY.into(), Mode::Full, None);
+    Ok(true)
+}
+
 /// Makes this PC a device: console "PC" with RetroArch's layout, its saves and states where RetroArch keeps them and
 /// the list games in ROMS_DIR. SAVES_DIR / STATES_DIR are none when RetroArch keeps them next to the games
 #[tauri::command]
@@ -1037,36 +1094,11 @@ async fn pc_setup(
     let (root, saves_rel, states_rel, roms_rel) = pc::layout_of(&saves, &states, &roms_dir)?;
     std::fs::create_dir_all(&roms_dir).map_err(|e| format!("cannot create {roms_dir}: {e}"))?;
     let overrides = serde_json::json!({ "romsRoot": roms_rel, "savesRoot": saves_rel, "statesRoot": states_rel, "savesLayout": saves_layout, "statesLayout": states_layout });
-    let claim = {
-        let u = u.clone();
-        let name = name.clone();
-        let root = root.clone();
-        tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<Value> {
-            let consoles = u.call("GET", "/devices/consoles", None)?;
-            let console_id = match consoles.as_array().and_then(|a| a.iter().find(|c| c.get("name").and_then(|n| n.as_str()).is_some_and(|n| n.eq_ignore_ascii_case("PC")))) {
-                Some(c) => c.get("id").and_then(|v| v.as_u64()),
-                None => u.call("POST", "/devices/consoles", Some(&serde_json::json!({ "name": "PC", "manufacturer": "PC" })))?.get("id").and_then(|v| v.as_u64()),
-            }
-            .ok_or_else(|| anyhow::anyhow!("no console PC on the server"))?;
-            let firmwares = u.call("GET", "/devices/firmwares", None)?;
-            let firmware_id = firmwares
-                .as_array()
-                .and_then(|a| a.iter().find(|f| f.get("slug").and_then(|s| s.as_str()) == Some("retroarch-desktop")))
-                .and_then(|f| f.get("id").and_then(|v| v.as_u64()))
-                .ok_or_else(|| anyhow::anyhow!("the server has no RetroArch desktop layout"))?;
-            let body = serde_json::json!({
-                "name": name, "firmware": "retroarch-desktop", "root": root, "model": "PC",
-                "consoleId": console_id, "firmwareId": firmware_id, "offline": false, "overrides": overrides.to_string(),
-            });
-            u.call("POST", "/link/claim", Some(&body))
-        })
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?
+    let (id, token) = {
+        let (u, name, root) = (u.clone(), name.clone(), root.clone());
+        tauri::async_runtime::spawn_blocking(move || claim_pc(&u, &name, &root, &overrides)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?
     };
     persist_session(&app, &state);
-    let token = claim.get("token").and_then(|v| v.as_str()).ok_or("no token")?.to_string();
-    let id = claim.get("deviceId").and_then(|v| v.as_u64()).ok_or("no device id")?;
     {
         let mut s = state.settings.lock().unwrap();
         s.pc = Some(pc::PcLink { server: u.server.clone(), token, device_id: id, name, root, saves_dir: saves, states_dir: states, roms_dir, saves_layout, states_layout, cfg, launchbox: None, esde: None, pegasus: None });
@@ -1441,6 +1473,7 @@ pub fn run() {
             retroarch_detect,
             retroarch_read,
             pc_setup,
+            pc_relink,
             pc_forget,
             prune_state,
             prune_set,
