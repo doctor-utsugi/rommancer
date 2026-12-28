@@ -357,6 +357,14 @@ devicesRouter.get('/:id/inventory', async (req, res) => {
   // Files already stored on the server by their content (hacks, unidentified files, a dump named as a known game)
   const loose = rows.flatMap((r) => (r.sha1 ? [r.sha1] : []));
   const stored = new Set(loose.length ? (await prisma.romFile.findMany({ where: { sha1: { in: loose } }, select: { sha1: true } })).map((f) => f.sha1) : []);
+  // An archive is recorded by what it holds, while the device tells the hash of the whole: matched by name and size
+  const archiveKey = (p: string, size: bigint) => `${path.posix.basename(p).toLowerCase()}\t${size}`;
+  const zips = rows.filter((r) => /\.(zip|7z)$/i.test(r.path) && r.size);
+  const archives = new Set(
+    (zips.length ? await prisma.romFile.findMany({ where: { archiveEntry: { not: null }, fileSize: { in: [...new Set(zips.map((r) => r.size))] } }, select: { relativePath: true, fileSize: true } }) : []).map((f) =>
+      archiveKey(f.relativePath, f.fileSize!),
+    ),
+  );
   const items = rows.map((r) => {
     const game = r.gameId ? gameById.get(r.gameId) : undefined;
     const base = r.baseGameId ? gameById.get(r.baseGameId) : undefined;
@@ -377,7 +385,7 @@ devicesRouter.get('/:id/inventory', async (req, res) => {
       baseGameId: r.baseGameId,
       baseTitle: r.baseGameId ? (gameById.get(r.baseGameId)?.title ?? null) : null,
       serial: r.serial,
-      onServer: !!((r.romId && ownedRoms.has(r.romId)) || (r.gameId && ownedGames.has(r.gameId)) || (r.sha1 && stored.has(r.sha1))),
+      onServer: !!((r.romId && ownedRoms.has(r.romId)) || (r.gameId && ownedGames.has(r.gameId)) || (r.sha1 && stored.has(r.sha1)) || archives.has(archiveKey(r.path, r.size))),
       pullPending: pending.has(r.path),
       // The server could not take it the last time (why): not offered in the bulk send
       rejected: pending.has(r.path) ? null : (rejected.get(r.path) ?? null),

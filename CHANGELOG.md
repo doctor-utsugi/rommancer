@@ -3,6 +3,13 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.116.3 (2026-12-28)
+
+- A zipped game the server already has no longer shows as missing on a device, and sending it again adds nothing to the
+  catalog.
+- A game sent from a device whose name is taken by another file on the server is stored with its hash in the name. The
+  server used to answer that it had it already.
+
 ## 1.116.2 (2026-12-28)
 
 - Desktop app 0.15.2: when a game cannot be sent to the server, the app says why (such as an account without permission

@@ -131,6 +131,27 @@ export const unverifiedBody = z.object({
 
 const csv = (v?: string) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 
+/** Whether an archive with this very content is in the library, where archives are recorded by what they hold */
+async function archiveStored(h: FileHashes) {
+  const rows = await prisma.romFile.findMany({ where: { fileSize: BigInt(h.size), archiveEntry: { not: null } }, select: { relativePath: true, romPath: { select: { path: true } } }, distinct: ['romPathId', 'relativePath'] });
+  for (const r of rows) {
+    const same = await hashFile(path.join(r.romPath.path, r.relativePath)).then((x) => x.sha1 === h.sha1, () => false);
+    if (same) return true;
+  }
+  return false;
+}
+
+/** Places a file under its name or, when another content has it, with its hash in the name */
+async function placeUnverified(tmp: string, opts: Parameters<typeof placeFile>[1]) {
+  const [own, hashed] = unknownStoredNames(opts.fileName, opts.hashes.sha1);
+  try {
+    return await placeFile(tmp, { ...opts, fileName: own });
+  } catch (e) {
+    if (!(e instanceof HttpError) || e.status !== 409) throw e;
+    return placeFile(tmp, { ...opts, fileName: hashed });
+  }
+}
+
 /** Unverified ingest: a rom no database knows, recorded with the data the user gives. */
 export async function ingestUnverified(tmp: string, originalName: string, u: IngestUser, raw: unknown) {
   const body = unverifiedBody.parse(raw);
@@ -139,8 +160,10 @@ export async function ingestUnverified(tmp: string, originalName: string, u: Ing
   if (!system) throw badRequest('Unknown system');
   if (m.status === 'MATCHED' || m.status === 'HACK') throw new HttpError(409, 'Already known: use the verified upload');
   if (await prisma.romFile.findFirst({ where: { sha1: h.sha1, status: 'UNVERIFIED' } })) throw new HttpError(409, 'Already uploaded');
+  if (await archiveStored(h)) throw new HttpError(409, 'Already uploaded');
 
   let gameId = body.gameId;
+  let newGameId: number | null = null;
   if (gameId) {
     const g = await prisma.game.findUniqueOrThrow({ where: { id: gameId } });
     if (g.systemId !== system.id) throw badRequest('Game belongs to another system');
@@ -149,7 +172,7 @@ export async function ingestUnverified(tmp: string, originalName: string, u: Ing
     const g = await prisma.game.create({
       data: { systemId: system.id, title: body.newGameTitle, titleNormalized: normalizeTitle(body.newGameTitle).slice(0, 255), createdById: u.id },
     });
-    gameId = g.id;
+    gameId = newGameId = g.id;
   }
   const baseName = (body.name || original.replace(/\.[^.]+$/, '')).slice(0, 200);
   const ext = path.extname(original);
@@ -173,7 +196,11 @@ export async function ingestUnverified(tmp: string, originalName: string, u: Ing
         sha1: h.sha1,
       },
     });
-    const { file, rel } = await placeFile(tmp, { system, fileName: baseName + ext, hashes: h, status: 'HACK', romHackId: hack.id, raHash, uploadedById: u.id });
+    const { file, rel } = await placeUnverified(tmp, { system, fileName: baseName + ext, hashes: h, status: 'HACK', romHackId: hack.id, raHash, uploadedById: u.id }).catch(async (e) => {
+      await prisma.romHack.delete({ where: { id: hack.id } });
+      if (newGameId) await prisma.game.delete({ where: { id: newGameId } });
+      throw e;
+    });
     return ({ status: 'stored', match: 'HACK', hackId: hack.id, file: { id: file.id, path: rel } });
   }
 
@@ -197,7 +224,12 @@ export async function ingestUnverified(tmp: string, originalName: string, u: Ing
     },
     include: { parts: true },
   });
-  const { file, rel } = await placeFile(tmp, { system, fileName: baseName + ext, hashes: h, status: 'UNVERIFIED', romPartId: rom.parts[0].id, raHash, uploadedById: u.id });
+  // No file, no catalog entry: a failed upload leaves nothing behind
+  const { file, rel } = await placeUnverified(tmp, { system, fileName: baseName + ext, hashes: h, status: 'UNVERIFIED', romPartId: rom.parts[0].id, raHash, uploadedById: u.id }).catch(async (e) => {
+    await prisma.rom.delete({ where: { id: rom.id } });
+    if (newGameId) await prisma.game.delete({ where: { id: newGameId } });
+    throw e;
+  });
   if (!body.gameId) await identifyUploadedGames({ fileIds: [file.id] }).catch(() => 0);
   return ({ status: 'stored', match: 'UNVERIFIED', romId: rom.id, gameId, file: { id: file.id, path: rel } });
 }
