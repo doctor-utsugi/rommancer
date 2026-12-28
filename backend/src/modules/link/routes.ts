@@ -284,13 +284,14 @@ function packageFiles(flavor: (typeof FLAVORS)[number], server: string, enrollTo
     const launch = '#!/bin/sh\ncd /mnt/SDCARD/rommancer || exit 1\n{ [ ! -f enroll.txt ] || sh rommancer-sync.sh enroll; } > last-run.txt 2>&1\nsh rommancer-sync.sh install >> last-run.txt 2>&1\nsh rommancer-sync.sh sync >> last-run.txt 2>&1\n(nohup sh rommancer-sync.sh daemon >/dev/null 2>&1 &)\n';
     return [...common('rommancer'), ...['tg5040', 'tg5050', 'h700'].map((plat) => ({ name: `Tools/${plat}/Rommancer Sync.pak/launch.sh`, content: launch, mode: 0o755 }))];
   }
-  // BananaOS: unzip on the BANANA partition (/data); the entry in Ports opens the setup screen, over SDL2 as there is no
-  // pygame. Its process group is killed when it ends, so the daemon gets a session of its own
+  // BananaOS: unzip on the BANANA partition (/data); the entry in Apps opens the setup screen, over SDL2 as there is no
+  // pygame. Its process group is killed when it ends, so the daemon gets a session of its own. BananaOS leaves an app
+  // both panels: the one not used goes dark, as for a port
   if (flavor === 'bananaos') {
     return [
       ...common('rommancer'),
-      ...['rommancer-ui.py', 'pygame_sdl.py', 'savepoint.png', 'CREDITS.txt'].map((f) => ({ name: `rommancer/${f}`, content: fs.readFileSync(path.join(CLIENT_DIR, f)) })),
-      { name: 'roms/ports/Rommancer Sync.sh', content: '#!/bin/bash\ncd /data/rommancer || exit 1\n[ -f enroll.txt ] && sh rommancer-sync.sh enroll > last-run.txt 2>&1 && sh rommancer-sync.sh install >> last-run.txt 2>&1\npython3 pygame_sdl.py rommancer-ui.py > ui-last-run.txt 2>&1\ngrep -q "^TOKEN=." .rommancer/config 2>/dev/null && { setsid sh rommancer-sync.sh daemon >/dev/null 2>&1 & sleep 1; }\n', mode: 0o755 },
+      ...['rommancer-ui.py', 'pygame_sdl.py', 'savepoint.png', 'rommancer-art.png', 'CREDITS.txt'].map((f) => ({ name: `rommancer/${f}`, content: fs.readFileSync(path.join(CLIENT_DIR, f)) })),
+      { name: 'store/tiles/Rommancer Sync.sh', content: '#!/bin/bash\ncd /data/rommancer || exit 1\n. /usr/libexec/banana/one-panel 2>/dev/null && one_panel_dark top follow && trap one_panel_restore EXIT\nexport SDL_KMSDRM_REQUIRE_DRM_MASTER=0\n[ -f enroll.txt ] && sh rommancer-sync.sh enroll > last-run.txt 2>&1 && sh rommancer-sync.sh install >> last-run.txt 2>&1\npython3 pygame_sdl.py rommancer-ui.py > ui-last-run.txt 2>&1\ngrep -q "^TOKEN=." .rommancer/config 2>/dev/null && { setsid sh rommancer-sync.sh daemon >/dev/null 2>&1 & sleep 1; }\n', mode: 0o755 },
     ];
   }
   // Knulli/Batocera: unzip on the "share" (/userdata); the port runs once and installs boot and game hooks

@@ -26,7 +26,7 @@
 #                                   so any computer with this script can sync it. Without a command: sync.
 set -u
 # Raised with every change of this client (any change reaches devices: they update by content, not by this)
-CLIENT_VERSION=1.95.1
+CLIENT_VERSION=1.96.0
 # A clock before this date is surely wrong (no battery-backed clock); kept apart from the version, which may run ahead
 CLOCK_MIN=20261001
 # Onion keeps curl (with TLS) and friends outside the default PATH
@@ -1525,6 +1525,13 @@ cmd_install() {
       if [ -n "$found" ]; then say "Installed: daemon at boot, save fetched before each game and uploaded after it"
       else say "NextUI hooks folder not found: start NextUI once and run install again"; fi ;;
     bananaos)
+      # Up to 1.95 the launcher was a port. Among the apps both panels are left on: the unused one goes dark, as for a port
+      old="/data/roms/ports/Rommancer Sync.sh"; app="/data/store/tiles/Rommancer Sync.sh"
+      if [ -f "$old" ] && mkdir -p /data/store/tiles; then
+        awk '{ print } /^cd \/data\/rommancer/ && !done { print ". /usr/libexec/banana/one-panel 2>/dev/null && one_panel_dark top follow && trap one_panel_restore EXIT"; print "export SDL_KMSDRM_REQUIRE_DRM_MASTER=0"; done = 1 }' "$old" > "$app.rommancer-tmp" &&
+          chmod +x "$app.rommancer-tmp" && mv "$app.rommancer-tmp" "$app" && rm -f "$old" && log "launcher moved to Apps"
+      fi
+      es_picture /data/store/tiles "Rommancer Sync.sh"
       if banana_hooks "$self"; then say "Installed: daemon at boot, save fetched before each game and uploaded after it"
       else say "BananaOS's list of systems could not be changed: sync still runs until the console is switched off"; fi ;;
     *) say "No automatic install for $FW yet; run '$self daemon' at startup" ;;

@@ -10,6 +10,7 @@ your version and the newest one.
   watcher on.
 - The desktop app's tray icon is now in one colour, black or white after the system's theme. It comes with the app's
   0.15.0.
+- BananaOS: Rommancer Sync is now among the console's Apps, with its icon, instead of in Ports. It moves by itself.
 - A private list can no longer be marked as collaborative: nobody else could see it, let alone edit it.
 
 ## 1.115.1 (2026-12-28)
