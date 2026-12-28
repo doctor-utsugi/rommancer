@@ -98,6 +98,13 @@ the Status screen.
   `FileObserver` and syncs 5 s after the last write; it also polls the server every 15 s for requests from the web
   app and starts at boot. WorkManager runs a full pass every 15 minutes as a fallback. Menu: *Upload when saving*.
 
+### Games of the console's lists
+
+- The Linux daemon sees `roms` in its 15 s poll when a list was given to the console, or grew, in the web app
+  (`Device.wantRomsAt`; only sent to clients from 1.95.0 on). It keeps a `roms-want` mark until the games are there and
+  downloads them in a process of its own (`roms-bg`), which stops while a game runs. Otherwise the lists' roms only
+  download with *Sync now*.
+
 ### Copying a console's games to the server
 
 The device page shows how many games the console has that a database knows and the collection lacks, and how

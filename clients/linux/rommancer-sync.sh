@@ -26,7 +26,7 @@
 #                                   so any computer with this script can sync it. Without a command: sync.
 set -u
 # Raised with every change of this client (any change reaches devices: they update by content, not by this)
-CLIENT_VERSION=1.94.0
+CLIENT_VERSION=1.95.0
 # A clock before this date is surely wrong (no battery-backed clock); kept apart from the version, which may run ahead
 CLOCK_MIN=20261001
 # Onion keeps curl (with TLS) and friends outside the default PATH
@@ -1295,7 +1295,7 @@ cmd_daemon() {
   fi
   echo $$ > "$STATE/pid"
   cmd_install > /dev/null 2>&1
-  last=""; since=$FULL_SECONDS; update_due=1; started="$(date +%s)"
+  last=""; since=$FULL_SECONDS; update_due=1; roms_due=1; started="$(date +%s)"
   rm -f "$WORK/offline-since"
   app_label
   while :; do
@@ -1353,6 +1353,9 @@ cmd_daemon() {
     nudged=$ended; case "$asked" in *saves*) nudged=1 ;; esac
     # Roms for the server go in the background: saves keep syncing while a long copy runs
     case "$asked" in *pull*) pulls_running || (nohup sh "$DIR/$(basename "$0")" pulls > /dev/null 2>&1 &) ;; esac
+    # A list given to this console, or grown, in the web app: remembered until its games are here, over a power-off too
+    case "$asked" in *roms*) rm -f "$STATE/roms-stopped"; echo 0 > "$STATE/roms-want"; roms_due=1 ;; esac
+    [ "$ended" = 1 ] && roms_due=1
     banana_ds
     fp="$(fingerprint)"
     # A game may still be writing its save: go ahead only once the files stay unchanged for a moment
@@ -1362,7 +1365,7 @@ cmd_daemon() {
     fi
     if [ "$fp" != "$last" ] || [ "$since" -ge "$FULL_SECONDS" ] || [ "$nudged" = 1 ]; then
       # Not "full": rom_line (inside cmd_sync) uses that name for a hash
-      full_pass=0; [ "$since" -ge "$FULL_SECONDS" ] && full_pass=1
+      full_pass=0; [ "$since" -ge "$FULL_SECONDS" ] && { full_pass=1; roms_due=1; }
       if cmd_sync; then
         last="$(fingerprint)"; since=0
         # A save made during the game reached the server: said only when asked for
@@ -1374,6 +1377,10 @@ cmd_daemon() {
       [ "$full_pass" = 1 ] && cmd_prune > /dev/null 2>&1
       cmd_collections > /dev/null 2>&1
     fi
+    if [ "$roms_due" = 1 ] && [ -f "$STATE/roms-want" ] && [ "${in_game:-0}" != 1 ] && ! roms_running; then
+      (ROMS_BG=1 nohup sh "$DIR/$(basename "$0")" roms-bg > /dev/null 2>&1 &)
+    fi
+    roms_due=0
     # Game lists still to reload (a download or deletion ended during a game)
     refresh_lists
     sleep "$WATCH_SECONDS"; since=$((since + WATCH_SECONDS))
@@ -1799,7 +1806,7 @@ roms_fetch() {
   curl -K "$WORK/romcfg.head" -K "$WORK/romcfg" -f -s -S --globoff --create-dirs -C - --connect-timeout 10 --speed-limit 1024 --speed-time 60 --retry 6 --retry-delay 15 --retry-connrefused \
     -w '%{http_code}\n' > "$WORK/romdone" 2> "$WORK/roms-err" &
   cpid=$!; echo "$cpid" > "$WORK/roms-lock/curl"
-  cur=1
+  cur=1; fin=0
   while kill -0 "$cpid" 2>/dev/null; do
     # How far the run is: curl takes the files in order and opens each one's .part as its data starts, so the file
     # under way is the furthest of the next few whose .part is there (a part left by an earlier cut run counts once
@@ -1811,11 +1818,21 @@ roms_fetch() {
       ps="$(stat -c %s "$dest.part" 2>/dev/null || echo -1)"
       [ "$ps" -ge 0 ] && { [ "$ip" -lt 0 ] || [ "$ps" -gt "$ip" ]; } && cur=$j
     done < "$WORK/romnext"
+    # Those before it that came whole take their name now, so they can be played while the rest comes
+    while [ "$fin" -lt $((cur - 1)) ]; do
+      fin=$((fin + 1))
+      IFS="$TAB" read -r dest size _ <<EOR
+$(sed -n "${fin}p" "$WORK/romget")
+EOR
+      [ "$size" -gt 0 ] && [ "$(stat -c %s "$dest.part" 2>/dev/null)" = "$size" ] && mv "$dest.part" "$dest"
+    done
     IFS="$TAB" read -r dest size _ <<EOR
 $(sed -n "${cur}p" "$WORK/romget")
 EOR
     printf 'roms-download\t%s\t%s\t%s\t%s\t%s\n' "$((have + got + cur))" "$total" "$size" "$dest.part" "$(basename "$dest")" > "$WORK/progress.tmp" && mv "$WORK/progress.tmp" "$WORK/progress"
     if [ -f "$WORK/roms-stop" ]; then kill "$cpid" 2>/dev/null; stopped=1; fi
+    # A download nobody watches gives way to a game: the daemon goes on with it afterwards
+    if [ -n "${ROMS_BG:-}" ] && game_running; then kill "$cpid" 2>/dev/null; stopped=1; fi
     sleep 1
   done
   wait "$cpid" 2>/dev/null; crc=$?
@@ -1829,7 +1846,10 @@ EOR
     code="$(sed -n "${k}p" "$WORK/romdone")"
     ps="$(stat -c %s "$dest.part" 2>/dev/null || echo -1)"
     # Whole: its size, or (unknown size) a transfer that ended with the server's OK; one cut by a stop printed nothing
-    if { [ "$size" -gt 0 ] && [ "$ps" = "$size" ]; } || { [ "$size" = 0 ] && [ "$code" = 200 ] && [ "$ps" -ge 0 ]; }; then
+    if [ "$ps" = -1 ] && [ "$size" -gt 0 ] && [ "$(stat -c %s "$dest" 2>/dev/null)" = "$size" ]; then
+      got=$((got + 1)); roms_changed "$dest"
+      printf '%s\t%s\n' "$(date +%s)" "$dest" >> "$STATE/received-roms"
+    elif { [ "$size" -gt 0 ] && [ "$ps" = "$size" ]; } || { [ "$size" = 0 ] && [ "$code" = 200 ] && [ "$ps" -ge 0 ]; }; then
       mv "$dest.part" "$dest" && { got=$((got + 1)); roms_changed "$dest"; }
       # For the "new" collection: what arrived, and when
       printf '%s\t%s\n' "$(date +%s)" "$dest" >> "$STATE/received-roms"
@@ -1912,7 +1932,7 @@ roms_running() { [ -f "$WORK/roms-lock/pid" ] && kill -0 "$(cat "$WORK/roms-lock
 
 # Downloads the roms the server plans for this device and that are not here yet; never deletes. One download at a
 # time: a second one asked on screen waits for the running one (both fetching every file made it twice as slow).
-# Stopped on screen (roms-stop), the background passes leave the roms alone until a copy is asked for again.
+# Stopped on screen (roms-stop), the background leaves the roms alone until a copy is asked for again.
 cmd_roms() {
   need_link
   if [ -z "${VERBOSE:-}" ]; then [ -f "$STATE/roms-stopped" ] && return 0; else rm -f "$STATE/roms-stopped"; fi
@@ -1970,6 +1990,11 @@ cmd_roms() {
   fi
   progress roms-finished "$got" "$fail"
   log "roms: $got downloaded, $have already here, $fail failed"
+  # What the server asked for is done; games that failed are tried again a few times, not those with no room
+  if [ -f "$STATE/roms-want" ]; then
+    tries="$(cat "$STATE/roms-want" 2>/dev/null)"; tries=$((${tries:-0} + 1))
+    if [ "$fail" = 0 ] || [ -n "$nospace" ] || [ "$tries" -ge 5 ]; then rm -f "$STATE/roms-want"; else echo "$tries" > "$STATE/roms-want"; fi
+  fi
   rerr="$fail"; [ -n "$nospace" ] && rerr=$((rerr - 1))
   [ -n "${VERBOSE:-}" ] && [ "$rerr" -gt 0 ] && sync_failed > /dev/null
   sum_line games-down "$got"; sum_line games-nospace "${nospace:+1}" "$nospace"; sum_line errors "$rerr"
@@ -1980,7 +2005,7 @@ cmd_roms() {
 # Stops a rom download (the daemon's or one asked on screen): the transfer under way is cut and its partial file
 # dropped. The background passes leave the roms alone until a copy is asked for on screen.
 cmd_roms_stop() {
-  touch "$STATE/roms-stopped"
+  touch "$STATE/roms-stopped"; rm -f "$STATE/roms-want"
   roms_running || { echo "roms: nothing to stop"; return 0; }
   touch "$WORK/roms-stop"
   [ -f "$WORK/roms-lock/curl" ] && kill "$(cat "$WORK/roms-lock/curl")" 2>/dev/null
@@ -3287,6 +3312,8 @@ case "${1:-}" in
   update) cmd_update ;;
   roms) VERBOSE=1 cmd_roms; cmd_collections > /dev/null 2>&1 ;;
   roms-stop) cmd_roms_stop ;;
+  # The daemon's, for games the web app gave this console
+  roms-bg) cmd_roms > /dev/null 2>&1; cmd_collections > /dev/null 2>&1 ;;
   # Browsing the server's games (docs/browse.md): plain text answers, "denied" when the account may not download
   browse-systems) cmd_browse_systems ;;
   browse-games) cmd_browse_games "${2:-}" "${3:-0}" "${4:-}" "${5:-50}" "${6:-new}" ;;
@@ -3296,7 +3323,7 @@ case "${1:-}" in
   browse-list) cmd_browse_post list "${2:-}" ;;
   browse-get) cmd_browse_get ;;
   # What the server runs over SSH and the daemon's full pass: everything but the lists' roms, which only download
-  # when asked for on the console's screen
+  # when asked for on the console's screen or by the web app (roms-bg)
   background) cmd_sync; cmd_config; cmd_prune; cmd_collections > /dev/null 2>&1 ;;
   roms-status) roms_status ;;
   fail-details) cat "$WORK/fail-details" 2>/dev/null ;;

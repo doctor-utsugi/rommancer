@@ -323,3 +323,8 @@ export async function favoritesList(userId: number) {
   if (favs.length) await prisma.listItem.createMany({ data: favs.map((f, i) => ({ listId: list.id, romId: f.romId, itemKey: `r${f.romId}`, position: i })), skipDuplicates: true });
   return list;
 }
+
+/** The consoles that keep this list fetch its new games on their next poll */
+export async function listGrew(listId: number) {
+  await prisma.device.updateMany({ where: { romLists: { some: { listId } } }, data: { wantRomsAt: new Date() } });
+}

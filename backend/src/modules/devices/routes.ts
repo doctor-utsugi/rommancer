@@ -599,6 +599,7 @@ devicesRouter.put('/by-list/:listId', requirePerm('roms.download'), async (req, 
     prisma.deviceList.createMany({ data: [...new Set(deviceIds)].map((deviceId) => ({ deviceId, listId: list.id })) }),
     // The consoles look at their lists again on their next poll
     prisma.device.updateMany({ where: { id: { in: changed } }, data: { wantSyncAt: new Date() } }),
+    prisma.device.updateMany({ where: { id: { in: changed.filter((id) => deviceIds.includes(id)) } }, data: { wantRomsAt: new Date() } }),
   ]);
   res.json({ deviceIds });
 });

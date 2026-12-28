@@ -13,7 +13,7 @@ import { extractEntryStream } from '../../lib/tools.js';
 import { me, requirePerm, type AuthUser } from '../auth/middleware.js';
 import { queueListScrape } from '../scrape/routes.js';
 import { ownedRomIds, pickFromWork, pickRom, type RomPreference } from '../roms/service.js';
-import { favoritesList, itemKey, loadList, pullUnknownFiles, resolveListFiles, toRomItems, unknownFilesOnServer, unknownKey } from './service.js';
+import { favoritesList, itemKey, listGrew, loadList, pullUnknownFiles, resolveListFiles, toRomItems, unknownFilesOnServer, unknownKey } from './service.js';
 import { previewDerive, resolveDerive, specOf, type DerivedSpec } from './derive.js';
 
 export const listsRouter = Router();
@@ -198,6 +198,7 @@ export async function addItems(listId: number, given: z.infer<typeof itemSchema>
   }));
   const r = await prisma.listItem.createMany({ data, skipDuplicates: true });
   await prisma.list.update({ where: { id: listId }, data: { updatedAt: new Date() } });
+  if (r.count) await listGrew(listId);
   // Media for what was added, with the user's own account
   if (user && r.count) {
     const gameIds = new Set<number>(items.map((i) => i.gameId).filter((x): x is number => !!x));

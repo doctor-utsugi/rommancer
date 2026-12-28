@@ -3,6 +3,14 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.115.0 (2026-12-28)
+
+- Give a list to a console in the web app, or add games to a list it has, and the console downloads them by itself in
+  a few seconds: no need to open Rommancer Sync and choose Sync now. Saves keep syncing meanwhile, the download gives
+  way to a game and goes on after it or after a power-off, and it can be stopped from the console. For Onion, Knulli,
+  Batocera, ROCKNIX, ArkOS, NextUI, muOS and BananaOS; on Android, Sync now is still needed.
+- Each game can be played as soon as it arrives, not when the whole list has.
+
 ## 1.114.0 (2026-12-28)
 
 - BananaOS gets the Rommancer Sync screen that Knulli has: open Ports > Rommancer Sync to set the server, log in, sync,

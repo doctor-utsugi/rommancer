@@ -5,7 +5,7 @@
  */
 import type { Device } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
-import { itemKey, toRomItems } from '../lists/service.js';
+import { itemKey, listGrew, toRomItems } from '../lists/service.js';
 
 const picksName = (d: Device) => `→ ${d.name}`;
 
@@ -37,5 +37,7 @@ export async function addPicks(d: Device, items: { romId?: number; hackId?: numb
 /** Games sent from the web app: each becomes its best rom, as the web's own list adds do */
 export async function sendGames(d: Device, gameIds: number[]) {
   const items = await toRomItems(gameIds.map((gameId) => ({ gameId })));
-  return addPicks(d, items.map((i) => ({ romId: i.romId, hackId: i.hackId })));
+  const r = await addPicks(d, items.map((i) => ({ romId: i.romId, hackId: i.hackId })));
+  await listGrew(r.listId);
+  return r;
 }

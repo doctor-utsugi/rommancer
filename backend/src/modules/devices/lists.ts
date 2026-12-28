@@ -31,10 +31,12 @@ export async function setDeviceLists(d: Device, u: AuthUser, listIds: number[]) 
   if (!hasPermission(u, 'roms.download')) throw forbidden();
   const ids = [...new Set(listIds)];
   for (const id of ids) await loadList(id, u);
+  const had = new Set((await prisma.deviceList.findMany({ where: { deviceId: d.id }, select: { listId: true } })).map((r) => r.listId));
+  const now = new Date();
   await prisma.$transaction([
     prisma.deviceList.deleteMany({ where: { deviceId: d.id } }),
     prisma.deviceList.createMany({ data: ids.map((listId) => ({ deviceId: d.id, listId })) }),
-    prisma.device.update({ where: { id: d.id }, data: { wantSyncAt: new Date() } }),
+    prisma.device.update({ where: { id: d.id }, data: { wantSyncAt: now, ...(ids.some((id) => !had.has(id)) ? { wantRomsAt: now } : {}) } }),
   ]);
   return ids;
 }

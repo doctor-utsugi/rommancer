@@ -17,7 +17,7 @@ import { addPatch, makePatch, materializeHack } from '../patches/service.js';
 import { ownedGameIds, ownedRomIds, systemStats } from './service.js';
 import { progressFor } from '../ra/progress.js';
 import { WEB_SYSTEMS } from '../../lib/websystems.js';
-import { favoritesList } from '../lists/service.js';
+import { favoritesList, listGrew } from '../lists/service.js';
 import { refreshChildren } from '../lists/routes.js';
 
 export const collectionRouter = Router();
@@ -625,6 +625,7 @@ collectionRouter.put('/roms/:id/favorite', async (req, res) => {
   const fav = await favoritesList(userId);
   const max = await prisma.listItem.aggregate({ where: { listId: fav.id }, _max: { position: true } });
   await prisma.listItem.createMany({ data: [{ listId: fav.id, romId, itemKey: `r${romId}`, position: (max._max.position ?? -1) + 1 }], skipDuplicates: true });
+  await listGrew(fav.id);
   void refreshChildren(fav.id);
   res.status(204).end();
 });

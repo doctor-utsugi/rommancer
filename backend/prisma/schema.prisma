@@ -571,6 +571,8 @@ model Device {
   allowPull       Boolean               @default(true)
   // Set from the web app; the client syncs at its next poll and clears it
   wantSyncAt      DateTime?
+  // Its lists gained games: a client that fetches them in the background is told on its next poll
+  wantRomsAt      DateTime?
   inventoryAt     DateTime?
   /// sha1 of the last inventory the device sent: an unchanged one is not stored again
   inventoryHash   String?   @db.VarChar(40)
