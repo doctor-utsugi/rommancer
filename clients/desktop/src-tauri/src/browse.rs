@@ -123,6 +123,39 @@ pub fn space(api: &DeviceApi, roms_dir: Option<&str>, root: &str) -> Option<Stri
     crate::card::space_of(&near).map(|(f, t)| format!("{f} {t}"))
 }
 
+#[derive(serde::Serialize)]
+pub struct LooseGame {
+    pub system: String,
+    pub path: String,
+    pub size: u64,
+    /// "here" (the server has it), "send" (it goes there first) or "stuck" (it cannot: it stays)
+    pub state: String,
+}
+
+/// A device's storage: GAMES are the bytes of the games of its lists; LOOSE, the games in no list still there
+#[derive(serde::Serialize)]
+pub struct Space {
+    pub free: u64,
+    pub total: u64,
+    pub games: u64,
+    pub loose: Vec<LooseGame>,
+}
+
+pub fn space_state(api: &DeviceApi, roms_dir: Option<&str>, root: &str) -> Option<Space> {
+    let lines = pairs(&api.get_text("/agent/space").ok()?);
+    let games: u64 = lines.iter().find(|l| l.len() >= 2 && l[0] == "games")?[1].parse().ok()?;
+    let measured = space(api, roms_dir, root)?;
+    let (free, total) = measured.split_once(' ')?;
+    let (free, total): (u64, u64) = (free.parse().ok()?, total.parse().ok()?);
+    let name = |slug: &str| lines.iter().find(|l| l.len() >= 3 && l[0] == "system" && l[1] == slug).map_or(slug, |l| l[2].as_str()).to_string();
+    let loose = lines
+        .iter()
+        .filter(|l| l.len() >= 5 && l[0] == "file" && Path::new(&l[4]).is_file())
+        .map(|l| LooseGame { system: name(&l[1]), size: l[2].parse().unwrap_or(0), state: l[3].clone(), path: l[4].clone() })
+        .collect();
+    Some(Space { free, total, games: games.min(total.saturating_sub(free)), loose })
+}
+
 pub fn systems(api: &DeviceApi) -> Result<Vec<System>> {
     Ok(rows(&api.get_text("/agent/browse/systems")?)?
         .into_iter()

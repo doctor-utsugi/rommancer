@@ -19,7 +19,7 @@ import { installClient, serverKey, syncOverSsh } from './ssh.js';
 import { OPEN_PULL, pullTransfers, romDownloads } from '../saves/agent.js';
 import { sendGames } from './picks.js';
 import { devicePlan } from './plan.js';
-import { prunePlan } from './prune.js';
+import { looseWanted, prunePlan, wantLoose, type PruneFile } from './prune.js';
 import { listsPreview, setDeviceLists } from './lists.js';
 import { previewPlacement } from '../roms/destination.js';
 
@@ -31,7 +31,7 @@ export const devicesRouter = Router();
 // Devices: for copying roms (download) or syncing saves
 devicesRouter.use(requirePerm('roms.download', 'saves'));
 
-const publicDevice = { sshPassword: true, sshKey: true, tokenHash: true } as const;
+const publicDevice = { sshPassword: true, sshKey: true, tokenHash: true, looseWanted: true } as const;
 
 /** Where each firmware's card or data lives, for consoles added over SSH */
 const DEFAULT_ROOTS: Record<string, string> = { onion: '/mnt/SDCARD', knulli: '/userdata', batocera: '/userdata', rocknix: '/storage', muos: '/mnt/mmc', arkos: '/roms', nextui: '/mnt/SDCARD', bananaos: '/data' };
@@ -698,6 +698,7 @@ devicesRouter.get('/:id/plan', async (req, res) => {
     reservePercent: d.reservePercent,
     free: plan.free,
     total: plan.total,
+    games: (await prunePlan(d)).listBytes,
     reserveBytes: plan.reserveBytes,
     budget: plan.budget,
     missingBytes: plan.missingBytes,
@@ -728,6 +729,9 @@ devicesRouter.get('/:id/prune', async (req, res) => {
     on: d.pruneRoms,
     remote: d.pruneRemote,
     held: d.pruneHeld,
+    canClean: d.looseClean,
+    wanted: looseWanted(d).size,
+    loose: plan && !d.pruneRoms ? await looseBySystem([...plan.del, ...plan.upload].filter((f) => !looseWanted(d).has(f.path))) : [],
     inventoryAt: d.inventoryAt,
     plan: plan && {
       del: plan.del.length,
@@ -739,6 +743,27 @@ devicesRouter.get('/:id/prune', async (req, res) => {
       sample: [...plan.del, ...plan.upload].slice(0, 200).map((f) => path.posix.basename(f.path)),
     },
   });
+});
+
+async function looseBySystem(files: PruneFile[]) {
+  const by = new Map<string, { files: number; bytes: number }>();
+  for (const f of files) {
+    const s = by.get(f.system) ?? { files: 0, bytes: 0 };
+    by.set(f.system, { files: s.files + 1, bytes: s.bytes + f.size });
+  }
+  const names = new Map((await prisma.system.findMany({ where: { slug: { in: [...by.keys()] } }, select: { slug: true, name: true } })).map((s) => [s.slug, s.name]));
+  return [...by].map(([slug, s]) => ({ slug, name: names.get(slug) ?? slug, ...s })).sort((a, b) => b.bytes - a.bytes);
+}
+
+// Deletes once, at the device's next sync, its roms in no list of the systems chosen
+devicesRouter.post('/:id/prune/clean', requirePerm('roms.download'), async (req, res) => {
+  const d = await ownDevice(intParam(req), me(req));
+  const systems = new Set(z.object({ systems: z.array(z.string().max(64)).min(1).max(500) }).parse(req.body).systems);
+  if (!d.looseClean) throw badRequest('This device needs a newer version of Rommancer Sync');
+  if (d.pruneRoms) throw badRequest('This device already deletes them by itself');
+  const n = await wantLoose(d, d.rootPath, (f) => systems.has(f.system));
+  await prisma.device.update({ where: { id: d.id }, data: { wantSyncAt: new Date() } });
+  res.json(n);
 });
 
 // Changed here, the console asks its user at its next sync (and its answer is the final value)

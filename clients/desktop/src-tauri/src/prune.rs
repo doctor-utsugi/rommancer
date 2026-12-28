@@ -127,6 +127,19 @@ impl PruneStore {
         self.on() && !self.flag("prune-ask")
     }
 
+    /// Games in no list the user chose to delete once, on screen or in the web app, also with the setting off
+    pub fn chosen(&self) -> bool {
+        self.flag("loose")
+    }
+
+    pub fn set_chosen(&self, some: bool) {
+        if some {
+            self.write("loose", "");
+        } else {
+            self.remove("loose");
+        }
+    }
+
     pub fn pruned(&self) -> Vec<String> {
         fs::read_to_string(self.file("pruned")).unwrap_or_default().lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect()
     }

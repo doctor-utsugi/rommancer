@@ -1018,6 +1018,8 @@ interface DevicePlan {
   reservePercent: number
   free: number | null
   total: number | null
+  /** What the games of its lists take up on it */
+  games: number
   reserveBytes: number | null
   budget: number | null
   missingBytes: number
@@ -1034,13 +1036,19 @@ function DeviceSpace({ deviceId, canEdit }: { deviceId: string; canEdit: boolean
   const plan = useQuery({ queryKey: ['device-plan', deviceId], queryFn: () => get<DevicePlan>(`/devices/${deviceId}/plan`) })
   const [tree, setTree] = useState(false)
   const p = plan.data
-  if (!p || !p.systems.length) return null
+  if (!p || (!p.systems.length && !p.total)) return null
   const setReserve = async (v: string) => {
     const percent = Math.max(0, Math.min(90, Number(v) || 0))
     await put(`/devices/${deviceId}/reserve`, { percent })
     void qc.invalidateQueries({ queryKey: ['device-plan', deviceId] })
   }
-  const used = p.total && p.free != null ? p.total - p.free : null
+  const free = p.free ?? 0
+  const games = p.total ? Math.min(p.games, p.total - free) : 0
+  const parts = [
+    { key: 'games', bytes: games, color: 'bg-blue-600' },
+    { key: 'other', bytes: (p.total ?? 0) - free - games, color: 'bg-neutral-400' },
+    { key: 'free', bytes: free, color: 'bg-emerald-600' },
+  ] as const
   return (
     <Card className="mt-4">
       <CardHeader>
@@ -1049,10 +1057,17 @@ function DeviceSpace({ deviceId, canEdit }: { deviceId: string; canEdit: boolean
       <CardContent className="space-y-3 text-sm">
         {p.total ? (
           <div className="space-y-1">
-            <div className="relative h-2 overflow-hidden rounded-full bg-muted">
-              <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${((used ?? 0) / p.total) * 100}%` }} />
-              <div className="absolute inset-y-0 bg-amber-500/70" style={{ left: `${((used ?? 0) / p.total) * 100}%`, width: `${Math.min(p.missingBytes, p.free ?? 0) / p.total * 100}%` }} />
-              <div className="absolute inset-y-0 right-0 bg-destructive/40" style={{ width: `${p.reservePercent}%` }} />
+            <div className="flex h-3.5 gap-0.5 overflow-hidden rounded-md" aria-hidden>
+              {parts.map((x) => x.bytes > 0 && <div key={x.key} className={x.color} style={{ flex: `${x.bytes} 1 0` }} />)}
+            </div>
+            <div className="flex flex-wrap gap-x-6 gap-y-1">
+              {parts.map((x) => (
+                <span key={x.key} className="flex items-center gap-2">
+                  <span className={`size-2.5 rounded-sm ${x.color}`} />
+                  <span className="text-muted-foreground">{t(`more.space.part.${x.key}`)}</span>
+                  <span className="font-medium">{formatBytes(x.bytes)}</span>
+                </span>
+              ))}
             </div>
             <p className="text-xs text-muted-foreground">{t('more.space.numbers', { free: formatBytes(p.free ?? 0), total: formatBytes(p.total), need: formatBytes(p.missingBytes), when: formatDate(p.spaceAt) })}</p>
           </div>
@@ -1079,6 +1094,11 @@ interface PruneState {
   on: boolean
   remote: boolean
   held: number | null
+  /** Its client deletes the games chosen here */
+  canClean: boolean
+  /** Chosen and not deleted yet */
+  wanted: number
+  loose: { slug: string; name: string; files: number; bytes: number }[]
   inventoryAt: string | null
   plan: { del: number; delBytes: number; upload: number; uploadBytes: number; stuck: number; total: number; sample: string[] } | null
 }
@@ -1118,8 +1138,10 @@ function DevicePrune({ deviceId, canEdit }: { deviceId: string; canEdit: boolean
             <span className="block text-xs text-muted-foreground">{t('more.prune.help')}</span>
           </span>
         </label>
+        {!p.on && p.loose.length > 0 && <LooseGames deviceId={deviceId} state={p} canEdit={canEdit && !busy} onDone={() => void st.refetch()} />}
+        {p.wanted > 0 && !p.on && <p className="text-muted-foreground">{t('more.prune.wanted', { count: p.wanted })}</p>}
         {p.remote && <p className="text-amber-600">{t(p.on ? 'more.prune.remoteOn' : 'more.prune.remoteOff')}</p>}
-        {plan && (
+        {plan && (p.on || !p.loose.length) && (
           <div className="space-y-1">
             <p>{t(p.on ? 'more.prune.planOn' : 'more.prune.planOff', { count: plan.del + plan.upload, bytes: formatBytes(plan.delBytes + plan.uploadBytes), total: plan.total })}</p>
             {plan.upload > 0 && <p className="text-xs text-muted-foreground">{t('more.prune.upload', { count: plan.upload, bytes: formatBytes(plan.uploadBytes) })}</p>}
@@ -1150,6 +1172,58 @@ function DevicePrune({ deviceId, canEdit }: { deviceId: string; canEdit: boolean
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** The games in none of the device's lists, by system, and deleting the systems ticked */
+function LooseGames({ deviceId, state, canEdit, onDone }: { deviceId: string; state: PruneState; canEdit: boolean; onDone: () => void }) {
+  const { t } = useTranslation()
+  const [off, setOff] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState(false)
+  const sum = (rows: PruneState['loose']) => ({ count: rows.reduce((n, s) => n + s.files, 0), bytes: formatBytes(rows.reduce((n, s) => n + s.bytes, 0)) })
+  const picked = state.loose.filter((s) => !off.has(s.slug))
+  const n = sum(picked)
+  const clean = async () => {
+    if (!confirm(t('more.prune.cleanConfirm', n))) return
+    setBusy(true)
+    try {
+      await post(`/devices/${deviceId}/prune/clean`, { systems: picked.map((s) => s.slug) })
+      onDone()
+    } catch (e) {
+      toast.error(errMsg(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-3">
+      <p className="font-medium text-amber-600">{t('more.prune.loose', sum(state.loose))}</p>
+      <div className="divide-y">
+        {state.loose.map((s) => (
+          <label key={s.slug} className="flex min-h-10 items-center gap-3">
+            <Checkbox
+              checked={!off.has(s.slug)}
+              disabled={!canEdit || !state.canClean}
+              onCheckedChange={(c) => setOff((o) => { const next = new Set(o); if (c) next.delete(s.slug); else next.add(s.slug); return next })}
+            />
+            <span className="min-w-0 flex-1 truncate">{s.name}</span>
+            <span className="text-muted-foreground">{t('more.prune.looseGames', { count: s.files })}</span>
+            <span className="w-20 text-right tabular-nums">{formatBytes(s.bytes)}</span>
+          </label>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {t('more.prune.looseHelp')}
+        {!!state.plan?.upload && ` ${t('more.prune.upload', { count: state.plan.upload, bytes: formatBytes(state.plan.uploadBytes) })}`}
+      </p>
+      {state.canClean ? (
+        <Button size="sm" variant="destructive" disabled={!canEdit || busy || !picked.length} onClick={() => void clean()}>
+          {t('more.prune.clean', n)}
+        </Button>
+      ) : (
+        <p className="text-xs text-muted-foreground">{t('more.prune.cleanOld')}</p>
+      )}
+    </div>
   )
 }
 

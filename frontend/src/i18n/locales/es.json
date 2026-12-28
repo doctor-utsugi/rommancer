@@ -511,7 +511,19 @@
       "held": "Parado: se iban a borrar {{count}} de las {{total}} roms (más de la mitad). Puede que una lista se haya vaciado.",
       "heldGo": "Borrarlas igualmente",
       "heldConfirm": "¿Borrar {{count}} roms de la consola?",
-      "heldKeep": "No borrar (desactiva el borrado en esta consola)"
+      "heldKeep": "No borrar (desactiva el borrado en esta consola)",
+      "loose_one": "{{count}} juego fuera de sus listas ocupa {{bytes}}.",
+      "loose_other": "{{count}} juegos fuera de sus listas ocupan {{bytes}}.",
+      "looseGames_one": "{{count}} juego",
+      "looseGames_other": "{{count}} juegos",
+      "looseHelp": "Las partidas se quedan en la consola y los juegos se pueden volver a descargar del servidor.",
+      "clean_one": "Borrar {{count}} juego ({{bytes}})",
+      "clean_other": "Borrar {{count}} juegos ({{bytes}})",
+      "cleanConfirm_one": "¿Borrar {{count}} juego de la consola? Libera {{bytes}}.",
+      "cleanConfirm_other": "¿Borrar {{count}} juegos de la consola? Libera {{bytes}}.",
+      "cleanOld": "Para borrarlos desde aquí, actualiza Rommancer Sync en la consola y sincroniza una vez.",
+      "wanted_one": "{{count}} juego se borrará en la próxima sincronización, cuando el servidor lo tenga.",
+      "wanted_other": "{{count}} juegos se borrarán en la próxima sincronización, cuando el servidor los tenga."
     },
     "bulk": {
       "button": "Añadir juegos en lote",
@@ -755,7 +767,12 @@
       "treeTitle": "Qué copiar a esta consola",
       "treeTotal": "Falta copiar {{need}} de lo marcado · caben {{budget}} sin tocar la reserva",
       "there": "ya está",
-      "listNoFit": "En {{device}} no cabe todo lo de sus listas: sobran {{over}}. Se copiará lo que quepa por orden."
+      "listNoFit": "En {{device}} no cabe todo lo de sus listas: sobran {{over}}. Se copiará lo que quepa por orden.",
+      "part": {
+        "games": "Juegos",
+        "other": "Otros archivos",
+        "free": "Libre"
+      }
     },
     "storage": {
       "source": "Solo lectura",

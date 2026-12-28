@@ -103,6 +103,14 @@ interface Finished {
 }
 
 /** The deletion of games in no list of a device whose setting is kept here */
+interface SpaceInfo {
+  free: number
+  total: number
+  /** Bytes of the games of its lists */
+  games: number
+  loose: { system: string; path: string; size: number; state: 'here' | 'send' | 'stuck' }[]
+}
+
 interface PruneInfo {
   on: boolean
   /** Turned on from the web app: [games, bytes] it would delete, waiting for the user's answer */
@@ -878,6 +886,7 @@ function DeviceHome({
               {t('relinkPc')}
             </button>
           )}
+          {deviceId && !linkLost(result) && <SpacePanel syncKey={syncKey} refreshKey={result} busy={syncing} auto={!!prune?.on} canClean={!!prune} onError={(e) => setError(friendly(e))} />}
           {deviceId && !linkLost(result) && <Summary deviceId={deviceId} onSend={() => sync('pulls')} refreshKey={result} busy={syncing} />}
           {children}
         </>
@@ -921,6 +930,79 @@ function DeviceHome({
         </div>
       )}
       {view === 'status' && <StatusView syncKey={syncKey} deviceId={deviceId} name={title} result={result} pc={pc} card={card} version={version} status={status} />}
+    </div>
+  )
+}
+
+/** The storage in three colours; under it, only where games in no list are not deleted by themselves, those games */
+function SpacePanel({ syncKey, refreshKey, busy, auto, canClean, onError }: { syncKey: string; refreshKey: unknown; busy: boolean; auto: boolean; canClean: boolean; onError: (e: unknown) => void }) {
+  const [space, setSpace] = useState<SpaceInfo | null>(null)
+  const [off, setOff] = useState<Set<string>>(new Set())
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!busy) void invoke<SpaceInfo | null>('space_state', { key: syncKey }).then(setSpace, () => setSpace(null))
+  }, [syncKey, refreshKey, busy, auto])
+  if (!space) return null
+  const parts = [
+    { label: t('spaceGames'), size: space.games, color: '#4d7fc9' },
+    { label: t('spaceOther'), size: Math.max(space.total - space.free - space.games, 0), color: '#8a90a3' },
+    { label: t('spaceFree'), size: space.free, color: '#3fa877' },
+  ]
+  const sum = (games: SpaceInfo['loose']) => games.reduce((n, g) => n + g.size, 0)
+  const loose = auto ? [] : space.loose
+  const deletable = loose.filter((g) => g.state !== 'stuck')
+  const systems = [...new Set(deletable.map((g) => g.system))].map((name) => ({ name, games: deletable.filter((g) => g.system === name) })).sort((a, b) => sum(b.games) - sum(a.games))
+  const picked = deletable.filter((g) => !off.has(g.system))
+  const send = picked.filter((g) => g.state === 'send').length
+  const clean = () => {
+    const text = [tn('spaceAsk', picked.length), t('spaceFrees', { size: bytes(sum(picked)) }), t('spaceAgain'), t('spaceSaves'), ...(send ? [tn('spaceSend', send)] : [])]
+    if (!confirm(text.join('\n'))) return
+    setOpen(false)
+    void invoke('space_clean', { key: syncKey, paths: picked.map((g) => g.path) }).catch(onError)
+  }
+  return (
+    <div className="panel">
+      <div className="spacebar" aria-hidden>
+        {parts.map((p) => p.size > 0 && <div key={p.label} style={{ flex: `${p.size} 1 0`, background: p.color }} />)}
+      </div>
+      <div className="row wrap small" style={{ gap: '4px 20px', marginTop: 8 }}>
+        {parts.map((p) => (
+          <span key={p.label}>
+            <span className="spacedot" style={{ background: p.color }} />
+            <span className="muted">{p.label}</span> {bytes(p.size)}
+          </span>
+        ))}
+      </div>
+      {loose.length > 0 && (
+        <div className="row wrap" style={{ marginTop: 10 }}>
+          <span className="grow">{tn('spaceLoose', loose.length, { size: bytes(sum(loose)) })}</span>
+          {canClean && deletable.length > 0 && <button onClick={() => setOpen(!open)}>{t('spaceGo', { size: bytes(sum(deletable)) })}</button>}
+        </div>
+      )}
+      {open && canClean && deletable.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          {systems.map((s) => (
+            <label key={s.name} className="check">
+              <input
+                type="checkbox"
+                checked={!off.has(s.name)}
+                onChange={(e) => {
+                  const next = new Set(off)
+                  if (e.target.checked) next.delete(s.name)
+                  else next.add(s.name)
+                  setOff(next)
+                }}
+              />
+              <span>
+                {s.name} <span className="muted small">{tn('spaceCount', s.games.length, { size: bytes(sum(s.games)) })}</span>
+              </span>
+            </label>
+          ))}
+          <button disabled={busy || !picked.length} onClick={clean} style={{ marginTop: 8 }}>
+            {tn('spaceDelete', picked.length)}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

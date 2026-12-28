@@ -24,7 +24,7 @@ export const VERSION = (() => {
  * new feature name instead. Nothing here is ever taken away.
  */
 export const PROTOCOL = 1;
-export const FEATURES: string[] = ['version'];
+export const FEATURES: string[] = ['version', 'space'];
 
 export interface ChangelogEntry {
   version: string;

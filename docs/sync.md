@@ -63,6 +63,8 @@ before its English line (`sync: 2 up, 1 down, 0 errors`, `roms: ...`, `sent to s
 | `games-down` | games downloaded for the lists | |
 | `games-sent` | games sent to the server (pulls) | |
 | `games-deleted` | games deleted for being in no list | |
+| `space-freed` | 1 | what the deleted games took up |
+| `games-wait` | games chosen to be deleted that upload to the server first | |
 | `saves-cleaned` | save and state files of deleted games removed | |
 | `games-stopped` | 1: the game download was stopped | |
 | `games-nospace` | 1 | the game that did not fit |
@@ -287,6 +289,8 @@ clients need no JSON parser.
 | `GET /agent/file`, `POST /agent/upload` | device token | transfer one save |
 | `GET /agent/thumb`, `POST /agent/thumb` | device token | a savestate's screenshot (`?v=versionId`) |
 | `GET /agent/card` | device token | a memory card with the server's entries put in (`?expect=sha1` or `-`) |
+| `GET /agent/space` | device token | `games<TAB>bytes` (roms of its lists), `auto<TAB>0\|1` (roms in no list are deleted by themselves) and, when they are not, `system<TAB>slug<TAB>name` and `file<TAB>slug<TAB>size<TAB>here\|send\|stuck<TAB>path` for each |
+| `POST /agent/space/clean` | device token | body: paths of those roms the user chose to delete, one per line; answers `wanted<TAB>now<TAB>uploaded first`. `GET /agent/prune` then names them once the server has them, and a sync with `X-Loose: 1` gets a `loose<TAB>1` line while some are left |
 | `GET /agent/lists` | device token | the lists the device's owner may give it: `prune<TAB>0\|1`, then `list<TAB>id<TAB>on<TAB>items<TAB>name<TAB>owner` (owner empty for their own; the device's lists first) |
 | `POST /agent/lists/preview` | device token | ids in the body (one per line): what having only those lists would delete (`delete`, `upload`, `stuck` lines with files and bytes) |
 | `POST /agent/lists` | device token | ids in the body: the device gets exactly those lists (and is asked to look at them again) |

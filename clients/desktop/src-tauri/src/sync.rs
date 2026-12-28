@@ -478,6 +478,7 @@ impl<'a> Engine<'a> {
         if let (Some(p), Some(set)) = (&self.prune, prune_sent) {
             headers.push(("X-Prune", if p.on() { "1" } else { "0" }.into()));
             headers.push(("X-Prune-Set", if set { "1" } else { "0" }.into()));
+            headers.push(("X-Loose", "1".into()));
         }
         let plan = pairs(&self.api.post_text("/agent/sync", request.into_bytes(), &headers)?);
         if let Some(p) = &self.prune {
@@ -485,6 +486,7 @@ impl<'a> Engine<'a> {
                 p.heard();
             }
             p.answer(plan.iter().find(|l| l[0] == "prune").map(Vec::as_slice));
+            p.set_chosen(plan.iter().any(|l| l[0] == "loose"));
         }
         let steps: Vec<_> = plan.into_iter().filter(|s| s.len() >= 3 && ["put", "get", "tput", "tget", "cget"].contains(&s[0].as_str())).collect();
         for (n, s) in steps.iter().enumerate() {
@@ -736,12 +738,12 @@ impl<'a> Engine<'a> {
         Ok(roots.iter().find(|r| r.len() >= 2 && r[0] == "roms").map(|r| r[1].clone()).filter(|r| prune::within(r, &self.root)))
     }
 
-    /// Deletes the games the server names as in no list of this device (only with the setting on, only files of
+    /// Deletes the games the server names as in no list of this device (with the setting on, or those the user chose; only files of
     /// the roms folder). Files the server lacks are not named: it asks for them first (the sending step) and names
     /// them at a later pass. A deletion of more than half of the games waits in prune-hold for the user.
     pub fn prune(&mut self, out: &mut Outcome) -> Result<()> {
         let Some(store) = self.prune.clone() else { return Ok(()) };
-        if !store.active() {
+        if !store.active() && !store.chosen() {
             return Ok(());
         }
         self.progress("prune", 0, 0);
@@ -749,7 +751,7 @@ impl<'a> Engine<'a> {
             (self.log)("prune: no roms folder".into());
             return Ok(());
         };
-        let plan = pairs(&self.api.get_text("/agent/prune")?);
+        let plan = pairs(&self.api.get_text_with("/agent/prune", &[("X-Prune", if store.active() { "1" } else { "0" }.into())])?);
         if let Some(h) = plan.iter().find(|l| l.len() >= 3 && l[0] == "hold") {
             let n = h[1].parse().unwrap_or(0);
             store.set_hold(Some((n, h[2].parse().unwrap_or(0))));

@@ -110,6 +110,8 @@ renders them, **one fact per line, only facts that are not zero**:
 | `games-down` n | ↓ n games downloaded |
 | `games-sent` n | ↑ n games sent to the server |
 | `games-deleted` n | n games deleted (in no list) |
+| `space-freed` size | size freed |
+| `games-wait` n | n games are uploading and will be deleted after the server receives them |
 | `saves-cleaned` n | n saves of deleted games removed |
 | `games-stopped` | Game download stopped |
 | `games-nospace` name | No room for "name" |

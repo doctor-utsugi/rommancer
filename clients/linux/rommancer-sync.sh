@@ -26,7 +26,7 @@
 #                                   so any computer with this script can sync it. Without a command: sync.
 set -u
 # Raised with every change of this client (any change reaches devices: they update by content, not by this)
-CLIENT_VERSION=1.96.0
+CLIENT_VERSION=1.97.0
 # A clock before this date is surely wrong (no battery-backed clock); kept apart from the version, which may run ahead
 CLOCK_MIN=20261001
 # Onion keeps curl (with TLS) and friends outside the default PATH
@@ -939,22 +939,26 @@ cmd_sync() {
   fix_clock
   mark_version
   banana_ds
+  inv_at="$(date +%s)"
   build_request "$req" || { log "server unreachable"; sync_failed; drop_lock; return 1; }
   progress server 0 0
   # Free and total bytes of the roms' storage: the server copies list roms only while a reserve is kept
   space="$(df -k "$ROMS" 2>/dev/null | awk 'NR == 2 { printf "%.0f %.0f", $4 * 1024, $2 * 1024 }')"
   pset=0; [ -f "$STATE/prune-set" ] && pset=1
-  http POST "$SERVER/api/v1/agent/sync" "$req" "$plan" "X-Prune: $PRUNE_ROMS" "X-Prune-Set: $pset" "X-Allow-Pull: $ALLOW_PULL" "X-Ssh: $(ssh_offer)" "X-Client-Path-B64: $(b64 "$DIR/$(basename "$0")")" "X-Space: ${space:-}" "X-Wifi-Bands: $(wifi_bands)" "X-Clock-Sync: $(clock_sync_state)" "X-Probe: 1" || { log "sync request failed"; sync_failed; drop_lock; return 1; }
+  http POST "$SERVER/api/v1/agent/sync" "$req" "$plan" "X-Prune: $PRUNE_ROMS" "X-Prune-Set: $pset" "X-Loose: 1" "X-Allow-Pull: $ALLOW_PULL" "X-Ssh: $(ssh_offer)" "X-Client-Path-B64: $(b64 "$DIR/$(basename "$0")")" "X-Space: ${space:-}" "X-Wifi-Bands: $(wifi_bands)" "X-Clock-Sync: $(clock_sync_state)" "X-Probe: 1" || { log "sync request failed"; sync_failed; drop_lock; return 1; }
   # How many copies of overwritten saves to keep
   sed -n "s/^backups$TAB//p" "$plan" > "$WORK/keep" && [ -s "$WORK/keep" ] && mv "$WORK/keep" "$STATE/backups-keep"
   [ "$pset" = 1 ] && rm -f "$STATE/prune-set"
+  # The server knows the roms as they were at INV_AT; roms it should delete once, chosen by the user (cmd_prune)
+  printf '%s\n' "$inv_at" > "$STATE/space-at"
+  if grep -q "^loose$TAB" "$plan"; then touch "$STATE/loose"; else rm -f "$STATE/loose"; fi
   prune_answer "$(grep "^prune$TAB" "$plan" | head -n 1)"
-  ups=0; downs=0; errs="$(cat "$WORK/journey-errors" 2>/dev/null || printf 0)"; moved=0; sup=0; stup=0; sdown=0; stdown=0; total="$(grep -vc "^probe$TAB\|^backups$TAB\|^prune$TAB\|^clocksync$TAB" "$plan")"
+  ups=0; downs=0; errs="$(cat "$WORK/journey-errors" 2>/dev/null || printf 0)"; moved=0; sup=0; stup=0; sdown=0; stdown=0; total="$(grep -vc "^probe$TAB\|^backups$TAB\|^prune$TAB\|^loose$TAB\|^clocksync$TAB" "$plan")"
   : > "$WORK/received"
   # A running game keeps its save in memory and writes it back over whatever arrived: downloads wait for it to end
   ingame=0; game_running && ingame=1
   while IFS="$TAB" read -r action p a b; do
-    case "$action" in probe|backups|prune) continue ;; clocksync) clock_sync_on; continue ;; esac
+    case "$action" in probe|backups|prune|loose) continue ;; clocksync) clock_sync_on; continue ;; esac
     case "$ingame$action" in 1get|1cget|1aside) log "after the game: $(basename "$p")"; continue ;; esac
     moved=$((moved + 1)); progress transfer "$moved" "$total"
     case "$action" in
@@ -1000,6 +1004,7 @@ cmd_sync() {
   notify_received
   log "sync: $ups up, $downs down, $errs errors"
   synced_now
+  if [ -n "${VERBOSE:-}" ] || [ "${full_pass:-0}" = 1 ] || [ ! -f "$STATE/space" ]; then space_fetch; fi
   if [ -n "${VERBOSE:-}" ]; then
     # Files that failed: why, for the screens' details
     [ "$errs" -gt 0 ] && sync_failed > /dev/null
@@ -1374,7 +1379,7 @@ cmd_daemon() {
       [ "$full_pass" = 1 ] && lists_scan
       [ "$full_pass" = 1 ] && cmd_config > /dev/null 2>&1
       [ "$full_pass" = 1 ] && autosave_on
-      [ "$full_pass" = 1 ] && cmd_prune > /dev/null 2>&1
+      { [ "$full_pass" = 1 ] || [ -f "$STATE/loose" ]; } && cmd_prune > /dev/null 2>&1
       cmd_collections > /dev/null 2>&1
     fi
     if [ "$roms_due" = 1 ] && [ -f "$STATE/roms-want" ] && [ "${in_game:-0}" != 1 ] && ! roms_running; then
@@ -1563,33 +1568,69 @@ own_lock() {
 
 # One deletion at a time: the daemon's pass and a sync started at power-on or on screen can meet, and the second one
 # leaves it to the first
+prune_due() { [ -f "$STATE/loose" ] || { [ "$PRUNE_ROMS" = 1 ] && [ ! -f "$STATE/prune-ask" ]; }; }
 cmd_prune() {
   need_link
-  [ "$PRUNE_ROMS" = 1 ] && [ ! -f "$STATE/prune-ask" ] || return 0
+  prune_due || return 0
   playing && return 0
   own_lock prune || return 0
   prune_run; rc=$?
   rm -rf "$WORK/prune-lock"
   return $rc
 }
+
+# What the card holds, for the screens, kept in $STATE/space as the server answered it (GET /agent/space); a server
+# without it leaves no file, and the screens show nothing
+space_fetch() {
+  roms_space > /dev/null
+  if HTTP_MAX=30 http_once GET "$SERVER/api/v1/agent/space" - "$WORK/space.new" 2>/dev/null && grep -q "^games$TAB" "$WORK/space.new"; then mv "$WORK/space.new" "$STATE/space"
+  else rm -f "$WORK/space.new"; fi
+}
+# The same without the network: "disk<TAB>free<TAB>total<TAB>games" measured now (games: those of its lists, with the
+# ones downloaded since the last sync), then, unless this console deletes them by itself, the roms in no list still here
+cmd_space() {
+  [ -f "$STATE/space" ] || return 0
+  sp="$(roms_space)"; [ -n "$sp" ] || return 0
+  g="$(sed -n "s/^games$TAB//p" "$STATE/space")"; at="$(cat "$STATE/space-at" 2>/dev/null)"
+  [ -f "$STATE/received-roms" ] && awk -F"$TAB" -v at="${at:-0}" '$1 >= at && !seen[$2]++ { print $2 }' "$STATE/received-roms" > "$WORK/space-new" || : > "$WORK/space-new"
+  while IFS= read -r f; do [ -f "$f" ] && stat -c %s "$f"; done < "$WORK/space-new" > "$WORK/space-sizes"
+  awk -v g="${g:-0}" -v sp="$sp" '{ g += $1 } END { split(sp, d, " "); used = d[2] - d[1]; if (g > used) g = used; printf "disk\t%.0f\t%.0f\t%.0f\n", d[1], d[2], g }' "$WORK/space-sizes"
+  [ "$PRUNE_ROMS" = 1 ] && return 0
+  grep "^system$TAB" "$STATE/space"
+  grep "^file$TAB" "$STATE/space" | while IFS="$TAB" read -r k slug size how f; do
+    [ -f "$f" ] && printf '%s\t%s\t%s\t%s\t%s\n' "$k" "$slug" "$size" "$how" "$f"
+  done
+  return 0
+}
+# Deletes the roms in no list named in the file LIST (their paths): those the server lacks go once it has them
+cmd_space_clean() {
+  need_link
+  http POST "$SERVER/api/v1/agent/space/clean" "$1" "$WORK/space-wanted" "Content-Type: text/plain" || { log "space: server unreachable"; sum_line errors 1; return 1; }
+  touch "$STATE/loose"; freed=0
+  cmd_prune || return 1
+  [ "$freed" -gt 0 ] && sum_line space-freed 1 "$(human "$freed")"
+  sum_line games-wait "$(sed -n "s/^wanted$TAB[0-9]*$TAB//p" "$WORK/space-wanted")"
+  space_fetch
+}
 prune_run() {
   if [ -z "${ROMS:-}" ]; then roots="$(http GET "$SERVER/api/v1/agent/roots" - -)" || return 1; ROMS="$(field roms "$roots")"; fi
   [ -n "$ROMS" ] || return 1
-  http GET "$SERVER/api/v1/agent/prune" - "$WORK/pruneplan" || { log "prune: server unreachable"; return 1; }
+  http GET "$SERVER/api/v1/agent/prune" - "$WORK/pruneplan" "X-Prune: $PRUNE_ROMS" || { log "prune: server unreachable"; return 1; }
   hold="$(grep "^hold$TAB" "$WORK/pruneplan" | head -n 1)"
   if [ -n "$hold" ]; then
     printf '%s\t%s\n' "$(printf '%s' "$hold" | cut -f2)" "$(printf '%s' "$hold" | cut -f3)" > "$STATE/prune-hold"
     log "prune: $(printf '%s' "$hold" | cut -f2) roms to delete, waiting for confirmation"; return 0
   fi
   rm -f "$STATE/prune-hold"
-  n=0; i=0; pn="$(grep -c "^del$TAB" "$WORK/pruneplan")"
+  n=0; i=0; freed=0; pn="$(grep -c "^del$TAB" "$WORK/pruneplan")"
   while IFS="$TAB" read -r kind p _; do
     [ "$kind" = del ] || continue
     i=$((i + 1)); progress_file prune "$i" "$pn" "$p"
     case "$p" in "${ROMS%/}"/*/*) ;; *) continue ;; esac
     case "$p" in *.part|*.rommancer-tmp|*.rommancer-bak) continue ;; esac
     [ -f "$p" ] || continue
-    rm -f "$p" && { n=$((n + 1)); printf '%s\n' "$p" >> "$STATE/pruned"; roms_changed "$p"; }
+    sz="$(stat -c %s "$p" 2>/dev/null || echo 0)"
+    rm -f "$p" && { n=$((n + 1)); freed=$((freed + sz)); printf '%s\n' "$p" >> "$STATE/pruned"; roms_changed "$p"; }
   done < "$WORK/pruneplan"
   refresh_lists
   [ "$n" -gt 0 ] && log "prune: $n roms in no list deleted"
@@ -2262,12 +2303,12 @@ cmd_all() {
   if [ "$ALLOW_PULL" = 1 ] && [ -n "$TOKEN" ] && ! pulls_running && HTTP_MAX=10 http_once GET "$SERVER/api/v1/agent/pulls" - "$WORK/pulls-ask" 2>/dev/null; then
     grep -q '^pull' "$WORK/pulls-ask" && a_pulls=1
   fi
-  a_m=3; [ "$PRUNE_ROMS" = 1 ] && a_m=$((a_m + 1)); a_m=$((a_m + a_pulls)); a_n=1
+  a_m=3; prune_due && a_m=$((a_m + 1)); a_m=$((a_m + a_pulls)); a_n=1
   step "$a_n" "$a_m" saves
   cmd_sync || { rm -f "$WORK/step"; return 0; }
   a_n=$((a_n + 1)); step "$a_n" "$a_m" settings; progress settings 0 0
   cmd_config
-  if [ "$PRUNE_ROMS" = 1 ]; then a_n=$((a_n + 1)); step "$a_n" "$a_m" prune; progress prune 0 0; cmd_prune; fi
+  if prune_due; then a_n=$((a_n + 1)); step "$a_n" "$a_m" prune; progress prune 0 0; cmd_prune; fi
   a_n=$((a_n + 1)); step "$a_n" "$a_m" roms
   cmd_roms
   if [ "$a_pulls" = 1 ]; then a_n=$((a_n + 1)); step "$a_n" "$a_m" pulls; progress pulls 0 0; cmd_pulls; fi
@@ -2449,6 +2490,13 @@ t() {
       f_games-down) if [ "$2" = 1 ]; then echo "${DOWN}1 game downloaded"; else echo "$DOWN$2 games downloaded"; fi ;;
       f_games-sent) if [ "$2" = 1 ]; then echo "${UP}1 game sent to the server"; else echo "$UP$2 games sent to the server"; fi ;;
       f_games-deleted) if [ "$2" = 1 ]; then echo "1 game deleted (in no list)"; else echo "$2 games deleted (in no list)"; fi ;;
+      f_space-freed) echo "$3 freed" ;;
+      f_games-wait) if [ "$2" = 1 ]; then echo "1 game is uploading and will be deleted after the server receives it"; else echo "$2 games are uploading and will be deleted after the server receives them"; fi ;;
+      spaceline) echo "Games $2, other files $3, free $4" ;; looseline) echo "$2 in $3 games outside your lists" ;; looseline1) echo "$2 in 1 game outside your lists" ;;
+      loosego) echo "Free up $2" ;; loosetitle) if [ "$2" = 1 ]; then echo "Delete 1 game?"; else echo "Delete $2 games?"; fi ;;
+      looseask) echo "Frees $2. You can download them again from the server. Your saves stay on the console." ;;
+      loosewait) if [ "$2" = 1 ]; then echo "1 game is not on the server yet and will upload before deleting."; else echo "$2 games are not on the server yet and will upload before deleting."; fi ;;
+      loosedelete) if [ "$2" = 1 ]; then echo "Delete 1 game"; else echo "Delete $2 games"; fi ;;
       f_saves-cleaned) if [ "$2" = 1 ]; then echo "1 save of deleted games removed"; else echo "$2 saves of deleted games removed"; fi ;;
       f_games-show) case "$3" in
           onion|knulli|batocera|rocknix) echo "They show in the game list when you close Rommancer Sync" ;;
@@ -2579,12 +2627,13 @@ progress_text() {
 # (conflicts: the last count; a game with no room: each one)
 summary_facts() {
   awk -F"$TAB" '
-    BEGIN { n = split("saves-up saves-down states-up states-down games-down games-show games-sent games-deleted saves-cleaned games-stopped games-nospace conflicts errors", order, " ") }
+    BEGIN { n = split("saves-up saves-down states-up states-down games-down games-show games-sent games-deleted space-freed games-wait saves-cleaned games-stopped games-nospace conflicts errors", order, " ") }
     $1 != "sum" { next }
     $2 == "conflicts" { c = $3; next }
     $2 == "games-nospace" { ns[++nn] = $4; next }
     $2 == "games-stopped" { st = 1; next }
     $2 == "games-show" { gs = $4; next }
+    $2 == "space-freed" { fr = $4; next }
     { v[$2] += $3 }
     END {
       for (i = 1; i <= n; i++) {
@@ -2592,6 +2641,7 @@ summary_facts() {
         if (k == "conflicts") { if (c > 0) print k "\t" c }
         else if (k == "games-nospace") { for (j = 1; j <= nn; j++) print k "\t1\t" ns[j] }
         else if (k == "games-stopped") { if (st) print k "\t1" }
+        else if (k == "space-freed") { if (fr != "") print k "\t1\t" fr }
         else if (k == "games-show") { if (gs != "") print k "\t1\t" gs }
         else if (v[k] > 0) print k "\t" v[k]
       }
@@ -3213,6 +3263,23 @@ setup_status() {
   panel "$(t status)" "$(cat "$WORK/status-text")" wait
 }
 
+# The space's figures for the home screen, from "space": sp_free, sp_total and sp_games (empty: not known) and the games
+# in no list, sp_n and sp_bytes in all, sp_can and sp_send those that can go now and those sent to the server first
+space_vars() {
+  sp_free=""; sp_total=""; sp_games=""; sp_n=0; sp_bytes=0; sp_can=0; sp_send=0; sp_cbytes=0
+  cmd_space > "$WORK/space-now" 2>/dev/null
+  eval "$(awk -F"$TAB" '$1 == "disk" { printf "sp_free=%.0f; sp_total=%.0f; sp_games=%.0f; sp_other=%.0f; ", $2, $3, $4, $3 - $2 - $4 }
+    $1 == "file" { n++; b += $3; if ($4 != "stuck") { c++; cb += $3 } if ($4 == "send") s++ }
+    END { printf "sp_n=%d; sp_bytes=%.0f; sp_can=%d; sp_cbytes=%.0f; sp_send=%d", n, b, c, cb, s }' "$WORK/space-now")"
+}
+setup_space() {
+  sp_text="$(t looseask "$(human "$sp_cbytes")")"; [ "$sp_send" -gt 0 ] && sp_text="$sp_text $(t loosewait "$sp_send")"
+  menu "$(t loosetitle "$sp_can")" "$sp_text" "$(t cancel)" "$(t loosedelete "$sp_can")"
+  [ $? = 1 ] || return 0
+  awk -F"$TAB" '$1 == "file" && $4 != "stuck" { print $5 }' "$WORK/space-now" > "$WORK/space-list"
+  with_progress "$(t loosego "$(human "$sp_cbytes")")" cmd_space_clean "$WORK/space-list"
+}
+
 # The home screen's text: the state, the most urgent first (conflicts, offline, last sync), and the work under way
 home_text() {
   if [ -f "$WORK/conflicts" ]; then h_conf="$(grep -c '^conflict' "$WORK/conflicts")"; else h_conf=0; fi
@@ -3220,6 +3287,10 @@ home_text() {
   elif [ -f "$STATE/unlinked" ]; then t unlinkedline
   elif [ -f "$WORK/offline-since" ]; then t offlinesince "$(hhmm "$(cat "$WORK/offline-since")")"
   else synced_line; echo; fi
+  if [ -n "${sp_total:-}" ]; then
+    t spaceline "$(human "$sp_games")" "$(human "$sp_other")" "$(human "$sp_free")"
+    [ "$sp_n" -gt 0 ] && t "looseline$([ "$sp_n" = 1 ] && echo 1)" "$(human "$sp_bytes")" "$sp_n"
+  fi
   rs="$(roms_status)"
   [ -n "$rs" ] && t w_roms "$(printf '%s' "$rs" | awk -F"$TAB" '$2 { printf "%s/%s", $1, $2 }')"
   if pulls_running; then
@@ -3253,6 +3324,8 @@ cmd_setup() {
       roms_running && { set -- "$@" "$(t romswatch)"; acts="$acts romswatch"; }
       pulls_running && { set -- "$@" "$(t pullswatch)"; acts="$acts pullswatch"; }
       set -- "$@" "$(t lists)"; acts="$acts lists"
+      space_vars
+      [ "$sp_can" -gt 0 ] && { set -- "$@" "$(t loosego "$(human "$sp_cbytes")")"; acts="$acts space"; }
       [ -z "$B_DENIED" ] && { set -- "$@" "$(t browse)"; acts="$acts browse"; }
       set -- "$@" "$(t settings)" "$(t status)" "$(t quit)"; acts="$acts settings status quit"
       menu "Rommancer Sync $CLIENT_VERSION" "$(home_text)" "$@"; rc=$?
@@ -3263,6 +3336,7 @@ cmd_setup() {
         romswatch) with_progress "$(t st_roms)" cmd_roms ;;
         pullswatch) watch_pulls ;;
         lists) setup_lists ;;
+        space) setup_space ;;
         browse) setup_browse ;;
         settings) setup_settings ;;
         status) setup_status ;;
@@ -3304,6 +3378,7 @@ cmd_unlink() {
   # Another account's lists are not this one's: the deletion of roms in no list starts off and is offered again
   set_setting PRUNE_ROMS 0
   rm -f "$STATE/prune-set" "$STATE/prune-ask" "$STATE/prune-hold" "$STATE/prune-intro" "$STATE/pruned"
+  rm -f "$STATE/loose" "$STATE/space" "$STATE/space-at"
   rm -f "$WORK/offline-since" "$WORK/conflicts-open" "$STATE/unlinked"; app_label
   echo "Unlinked"
 }
@@ -3352,6 +3427,9 @@ case "${1:-}" in
   game-stop) rm -f "$WORK/playing"; JOURNEY_CLOSED=1 cmd_sync; refresh_lists after-game ;;
   conflicts) cmd_conflicts ;;
   lists) cmd_lists ;;
+  # What the card holds ("space") and deleting roms in no list ("space-clean FILE", their paths)
+  space) cmd_space ;;
+  space-clean) VERBOSE=1 cmd_space_clean "${2:-}" ;;
   lists-preview) shift; lists_post lists/preview "$@" ;;
   lists-set) shift; lists_post lists "$@" ;;
   resolve) cmd_resolve "${2:-}" "${3:-}" ;;

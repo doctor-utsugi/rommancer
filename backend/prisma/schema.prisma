@@ -629,6 +629,9 @@ model Device {
   // A deletion of more than half of the device's roms waits: how many it would delete, and how many the user allowed
   pruneHeld       Int?
   pruneAllow      Int?
+  // Without pruneRoms: the roms in no list the user chose to delete once (paths), and whether the client can
+  looseWanted     Json?
+  looseClean      Boolean               @default(false)
   // Frontends show each list given to the device as a collection (ES-DE, EmulationStation)
   listCollections Boolean               @default(true)
   // The list of games picked for this device (browsed on the console or sent from the web app): devices/picks.ts

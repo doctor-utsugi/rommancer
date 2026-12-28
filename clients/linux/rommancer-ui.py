@@ -178,6 +178,33 @@ TEXTS = {
         "f_games-sent1": "1 game sent to the server",
         "f_games-deleted": "{n} games deleted (in no list)",
         "f_games-deleted1": "1 game deleted (in no list)",
+        "f_space-freed": "{x} freed",
+        "f_games-wait": "{n} games are uploading and will be deleted after the server receives them",
+        "f_games-wait1": "1 game is uploading and will be deleted after the server receives it",
+        "sp_games": "Games",
+        "sp_other": "Other files",
+        "sp_free": "Free",
+        "sp_loose": " in {n} games outside your lists",
+        "sp_loose1": " in 1 game outside your lists",
+        "sp_go": "Free up {size}",
+        "sp_title": "Games outside your lists",
+        "sp_section": "{n} games, {size}",
+        "sp_section1": "1 game, {size}",
+        "sp_after": "Free space: {free}, then {then}",
+        "sp_stuck": "{n} more stay: the server lacks them and could not get them",
+        "sp_count": "{n} games  {size}",
+        "sp_count1": "1 game  {size}",
+        "sp_keys": "A open   X tick   START delete   B back",
+        "sp_games_keys": "A tick   START delete   B back",
+        "sp_ask": "Delete {n} games?",
+        "sp_ask1": "Delete 1 game?",
+        "sp_frees": "Frees {size}.",
+        "sp_again": "You can download them again from the server.",
+        "sp_saves": "Your saves stay on the console.",
+        "sp_send": "{n} games are not on the server yet and will upload before deleting.",
+        "sp_send1": "1 game is not on the server yet and will upload before deleting.",
+        "sp_delete": "Delete {n} games",
+        "sp_delete1": "Delete 1 game",
         "f_saves-cleaned": "{n} saves of deleted games removed",
         "f_saves-cleaned1": "1 save of deleted games removed",
         "f_games-stopped": "Game download stopped",
@@ -434,6 +461,8 @@ WARN = (255, 190, 90)
 # The browse screens' bars, the search field, the keyboard's keys
 BAR = (30, 34, 46)
 FIELD = (40, 44, 60)
+# The space bar: games of the console's lists, everything else, free
+SPACE_GAMES, SPACE_OTHER, SPACE_FREE = (77, 127, 201), (90, 96, 120), (63, 168, 119)
 KEY = (50, 55, 72)
 
 
@@ -507,7 +536,7 @@ def _synced_text():
 # ---------- the summary of an action: the client's "sum<TAB>key<TAB>n[<TAB>extra]" lines (docs/clients-ux.md) ----------
 
 SUM_ORDER = ["saves-up", "saves-down", "states-up", "states-down", "games-down", "games-show", "games-sent", "games-deleted",
-             "saves-cleaned", "games-stopped", "games-nospace", "conflicts", "errors"]
+             "space-freed", "games-wait", "saves-cleaned", "games-stopped", "games-nospace", "conflicts", "errors"]
 SUM_ICONS = {"saves-up": "up", "states-up": "up", "games-sent": "up", "saves-down": "down", "states-down": "down",
              "games-down": "down", "conflicts": "warn", "errors": "warn", "games-nospace": "warn"}
 # When games just downloaded show, by firmware (the "games-show" line)
@@ -518,7 +547,7 @@ GAMES_SHOW = {"onion": "show_close", "knulli": "show_close", "batocera": "show_c
 def summary_facts(lines):
     """One (icon, text, colour) per fact that is not zero, in the guide's order; the same keys added up (conflicts:
     the last count; a game with no room: each one)"""
-    vals, conflicts, nospace, stopped, shows = {}, 0, [], False, ""
+    vals, conflicts, nospace, stopped, shows, freed = {}, 0, [], False, "", ""
     for line in lines:
         p = line.rstrip("\n").split("\t")
         if len(p) < 3 or p[0] != "sum" or not p[2].isdigit():
@@ -529,6 +558,8 @@ def summary_facts(lines):
             nospace.append(p[3] if len(p) > 3 else "?")
         elif p[1] == "games-stopped":
             stopped = True
+        elif p[1] == "space-freed":
+            freed = p[3] if len(p) > 3 else ""
         elif p[1] == "games-show":
             shows = p[3] if len(p) > 3 else ""
         else:
@@ -539,6 +570,9 @@ def summary_facts(lines):
         color = WARN if SUM_ICONS.get(k) == "warn" else FG
         if k == "games-nospace":
             facts += [("warn", T["f_games-nospace"].format(x=x), color) for x in nospace]
+        elif k == "space-freed":
+            if freed:
+                facts.append((None, T["f_space-freed"].format(x=freed), FG))
         elif k == "games-show":
             if shows in GAMES_SHOW:
                 facts.append((None, T[GAMES_SHOW[shows]], FG))
@@ -835,6 +869,7 @@ class App:
         # Work under way (a game download, games sent to the server), read in the background while the home
         # screen shows
         self.live, self.live_on = {}, False
+        self.space = None
         threading.Thread(target=self.poll_live, daemon=True).start()
         pygame.key.set_repeat(300, 60)
 
@@ -881,14 +916,15 @@ class App:
                 return None
             time.sleep(0.016)
 
-    def menu(self, title, items, info=(), start=0, notes=None, sub=None, wide=False, big_info=False, slots=None, keys=(), footer=None):
+    def menu(self, title, items, info=(), start=0, notes=None, sub=None, wide=False, big_info=False, slots=None, keys=(), footer=None, top=None):
         """ITEMS: labels, or a function giving them (called again every second, for what arrives later or changes:
         the conflicts, a download under way); the selection stays on its label. INFO: lines above them, texts or
         facts (icon, text, colour), or a function giving them. NOTES: per item, a line under the selected one saying
         what it does. SUB: the line under the title (text, colour), or a function giving it. START is the item
         selected at first; items that do not fit scroll with the selection. WIDE: the whole width, without the save
         point (long labels); BIG_INFO: the info in the items' size (a summary). KEYS: more buttons that pick the selection
-        (besides A and START); the one pressed is left in self.menu_key. FOOTER: the keys' hint instead of the usual one."""
+        (besides A and START); the one pressed is left in self.menu_key. FOOTER: the keys' hint instead of the usual one.
+        TOP: draws something over the info lines, from the Y it is given, and returns the Y after it."""
         def get():
             return (items() if callable(items) else items, info() if callable(info) else info, sub() if callable(sub) else sub)
 
@@ -907,7 +943,7 @@ class App:
             if not wide:
                 s.sprite()
             x, width = s.left(), s.column(wide)
-            y = s.lines(lines, x, int(s.h * 0.2), width, s.font if big_info else s.small)
+            y = s.lines(lines, x, top(int(s.h * 0.175)) if top else int(s.h * 0.2), width, s.font if big_info else s.small)
             y += int(s.h * 0.04)
             n = len(labels)
             step = int(s.font.get_linesize() * (1.4 if n <= 5 else 1.12 if n <= 7 else 1.0 if n <= 8 else 0.92))
@@ -1805,6 +1841,136 @@ class App:
         if changed:
             self.sync_now()
 
+    # ---------- the card's space and the games in no list ----------
+
+    def read_space(self):
+        """The card's figures and the games in no list still on it, as the client keeps them (no network); None when
+        not known yet"""
+        out = self.client("space", timeout=20) or []
+        disk = next((p for p in out if p[0] == "disk" and len(p) >= 4), None)
+        if not disk or not all(v.isdigit() for v in disk[1:4]):
+            return None
+        free, total, games = (int(v) for v in disk[1:4])
+        names = {p[1]: p[2] for p in out if p[0] == "system" and len(p) >= 3}
+        loose = [{"slug": p[1], "size": int(p[2]), "state": p[3], "path": p[4]} for p in out if p[0] == "file" and len(p) >= 5 and p[2].isdigit()]
+        return {"free": free, "total": total, "games": games, "other": max(total - free - games, 0), "names": names, "loose": loose}
+
+    def loose_left(self):
+        """The games in no list that can go (the server has them or can get them)"""
+        return [f for f in self.space["loose"] if f["state"] != "stuck"] if self.space else []
+
+    def space_bar(self, y):
+        """The card in three colours with a figure each, and under it the games in no list, when there are any"""
+        sp = self.space
+        if not sp:
+            return y + int(self.screen.h * 0.025)
+        s = self.screen
+        x, width = s.left(), s.w - 2 * s.left()
+        parts = [(sp["games"], SPACE_GAMES, "sp_games"), (sp["other"], SPACE_OTHER, "sp_other"), (sp["free"], SPACE_FREE, "sp_free")]
+        bar = pygame.Rect(x, y, width, max(8, int(s.h * 0.025)))
+        whole, at = max(sum(p[0] for p in parts), 1), 0
+        for n, color, _ in parts:
+            left, right = bar.x + bar.w * at // whole, bar.x + bar.w * (at + n) // whole
+            if right > left:
+                pygame.draw.rect(s.surf, color, (left, bar.y, max(right - left - 2, 1), bar.h))
+            at += n
+        y = bar.bottom + int(s.h * 0.012)
+        side = int(s.small.get_height() * 0.6)
+        texts = [(color, T[key], human(n)) for n, color, key in parts]
+        widths = [side + 6 + s.small.size(f"{label} {size}")[0] for _, label, size in texts]
+        gap = max((width - sum(widths)) // 2, 8)
+        for (color, label, size), w in zip(texts, widths):
+            pygame.draw.rect(s.surf, color, (x, y + (s.small.get_height() - side) // 2, side, side), border_radius=3)
+            r = s.text(label + " ", (x + side + 6, y), s.small, DIM)
+            s.text(size, (r.right, y), s.small, FG)
+            x += w + gap
+        y += int(s.small.get_linesize() * 1.15)
+        if sp["loose"]:
+            n = len(sp["loose"])
+            r = s.text(human(sum(f["size"] for f in sp["loose"])), (s.left(), y), s.small, WARN)
+            s.text(T["sp_loose1"] if n == 1 else T["sp_loose"].format(n=n), (r.right, y), s.small, FG)
+            y += s.small.get_linesize()
+        return y
+
+    def free_space(self):
+        """The games in no list by system, all ticked: A opens a system, X ticks or unticks it, START asks and deletes"""
+        files = self.loose_left()
+        if not files:
+            return
+        names, off, view = self.space["names"], set(), {"sel": 0}
+        by = {}
+        for f in files:
+            by.setdefault(f["slug"], []).append(f)
+        order = sorted(by, key=lambda k: -sum(f["size"] for f in by[k]))
+        stuck = len(self.space["loose"]) - len(files)
+
+        def picked(fs):
+            return [f for f in fs if f["path"] not in off]
+
+        def mark(fs):
+            n = len(picked(fs))
+            return "[x]" if n == len(fs) else "[-]" if n else "[  ]"
+
+        def row(slug):
+            fs = by[slug]
+            size = human(sum(f["size"] for f in fs))
+            return f"{mark(fs)} {names.get(slug, slug)}", T["sp_count1"].format(size=size) if len(fs) == 1 else T["sp_count"].format(n=len(fs), size=size), FG
+
+        def section():
+            fs = picked(files)
+            size = human(sum(f["size"] for f in fs))
+            return T["sp_section1"].format(size=size) if len(fs) == 1 else T["sp_section"].format(n=len(fs), size=size), False
+
+        def hint():
+            return T["sp_after"].format(free=human(self.space["free"]), then=human(self.space["free"] + sum(f["size"] for f in picked(files))))
+
+        def toggle(fs):
+            paths = {f["path"] for f in fs}
+            if picked(fs):
+                off.update(paths)
+            else:
+                off.difference_update(paths)
+
+        while True:
+            act, i = self.browse_list(T["sp_title"], lambda: [row(k) for k in order], view, section, hint(), T["sp_keys"],
+                                      tail=lambda: T["sp_stuck"].format(n=stuck) if stuck else "", tools=False)
+            if act in ("b", "quit"):
+                return
+            if act == "x" and i is not None:
+                toggle(by[order[i]])
+            elif act == "a" and i is not None:
+                fs = sorted(by[order[i]], key=lambda f: -f["size"])
+                inner = {"sel": 0}
+                while act not in ("b", "start"):
+                    act, j = self.browse_list(names.get(order[i], order[i]), lambda: [(f"{mark([f])} {os.path.basename(f['path'])}", human(f["size"]), FG) for f in fs],
+                                              inner, section, hint(), T["sp_games_keys"], tools=False)
+                    if act == "quit":
+                        return
+                    if act in ("a", "x") and j is not None:
+                        toggle([fs[j]])
+            if act == "start" and picked(files) and self.delete_loose(picked(files)):
+                return
+
+    def delete_loose(self, files):
+        """Asks before deleting these games; True once they went"""
+        n, size = len(files), sum(f["size"] for f in files)
+        send = sum(f["state"] == "send" for f in files)
+        info = [(None, T["sp_frees"].format(size=human(size)), WARN), (None, T["sp_again"], FG), (None, T["sp_saves"], FG)]
+        if send:
+            info.append((None, T["sp_send1"] if send == 1 else T["sp_send"].format(n=send), FG))
+        go = T["sp_delete1"] if n == 1 else T["sp_delete"].format(n=n)
+        if self.menu(T["sp_ask1"] if n == 1 else T["sp_ask"].format(n=n), [T["cancel"], go], info=info) != 1:
+            return False
+        path = os.path.join(work_dir(), "space-list")
+        try:
+            with open(path, "w", encoding="utf-8", errors="surrogateescape") as out:
+                out.write("".join(f["path"] + "\n" for f in files))
+        except OSError as e:
+            self.message(T["error"].format(msg=e), BAD)
+            return False
+        self.run_with_progress("space-clean", T["sp_title"], path)
+        return True
+
     # ---------- browsing the server's games (docs/browse.md) ----------
 
     def in_thread(self, fn, text):
@@ -2332,6 +2498,9 @@ class App:
         if self.live.get("pulls"):
             e.append((self.watch_pulls, T["pulls_watch"]))
         e.append((self.lists, T["lists"]))
+        loose = self.loose_left()
+        if loose:
+            e.append((self.free_space, T["sp_go"].format(size=human(sum(f["size"] for f in loose)))))
         e.append((self.journeys, "Journeys"))
         if not self.browse_off:
             e.append((self.browse, T["browse"]))
@@ -2536,6 +2705,7 @@ class App:
             if self.linked():
                 self.prune_prompts()
                 self.live = {"roms": self.roms_status(), "pulls": self.pulls_status()}
+                self.space = self.read_space()
                 shown = {}
 
                 def labels():
@@ -2543,7 +2713,7 @@ class App:
                     return [label for _, label in shown["e"]]
 
                 self.live_on = True
-                choice = self.menu(T["title"], labels, info=self.home_live, sub=self.home_state)
+                choice = self.menu(T["title"], labels, info=self.home_live, sub=self.home_state, top=self.space_bar)
                 self.live_on = False
                 action = shown["e"][choice][0] if choice is not None else None
             else:

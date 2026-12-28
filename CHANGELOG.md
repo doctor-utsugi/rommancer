@@ -3,6 +3,15 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.117.0 (2026-12-29)
+
+- A console's space shows as a bar in three colours, on its page, in Rommancer Sync and in the desktop app: the games
+  of its lists, everything else, and what is free.
+- Games on a console that are in none of its lists are shown with the space they take up, and you can delete them after
+  confirming, all or only some. Saves stay, and a game the server does not have is uploaded before it is deleted. This
+  only appears on consoles and computers that do not already delete those games when they sync. The Android app does
+  not have it yet.
+
 ## 1.116.5 (2026-12-28)
 
 Security fixes: update soon if other people have an account on your server.

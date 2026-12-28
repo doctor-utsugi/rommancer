@@ -26,7 +26,7 @@ import { acceptsUnknownFiles } from '../roms/destination.js';
 import { serverKey } from '../devices/ssh.js';
 import { devicePlan } from '../devices/plan.js';
 import { metaLines } from '../devices/esmeta.js';
-import { prunePlan, queuePrunePulls } from '../devices/prune.js';
+import { looseWanted, prunePlan, queuePrunePulls, wantedPlan, wantLoose } from '../devices/prune.js';
 import { deviceUser, listsPreview, setDeviceLists, visibleLists } from '../devices/lists.js';
 import { Prisma } from '@prisma/client';
 import { storeWifiBands } from '../devconfig/service.js';
@@ -1012,6 +1012,11 @@ agentRouter.post('/sync', express.text({ limit: '16mb', type: '*/*' }), async (r
   }
   const prune = await pruneLine(device, req);
   if (prune) out.unshift(prune);
+  // "X-Loose: 1": the client deletes the roms its user chose, also with the setting off ("loose\t1": there are some)
+  if (req.header('x-loose') === '1') {
+    if (!device.looseClean) await prisma.device.update({ where: { id: device.id }, data: { looseClean: true } });
+    if (!device.pruneRoms && looseWanted(device).size) out.unshift('loose\t1');
+  }
   // "X-Clock-Sync: 0|1": whether the device sets its clock from the internet; turned on when the user asked for it
   const clock = req.header('x-clock-sync');
   if (clock === '0' || clock === '1') {
@@ -1079,12 +1084,15 @@ async function pruneLine(device: AgentDevice, req: Request) {
  */
 agentRouter.get('/prune', async (req, res) => {
   const device = await deviceFromToken(req);
-  if (!device.pruneRoms || device.pruneRemote) {
+  // "X-Prune: 0": turned off on the device and not heard yet, so only what its user chose goes
+  const all = device.pruneRoms && !device.pruneRemote && req.header('x-prune') !== '0';
+  if (!all && !looseWanted(device).size) {
     res.type('text/plain').send('');
     return;
   }
   const home = device.homeRoot ?? device.rootPath;
-  const plan = await prunePlan(device, home);
+  const whole = await prunePlan(device, home);
+  const plan = all ? whole : { ...whole, ...(await wantedPlan(device, whole)) };
   await queuePrunePulls(device.id, plan.upload);
   const here = (p: string) => (device.homeRoot ? reroot(p, device.homeRoot, device.rootPath) : p);
   let out: string[];
@@ -1092,6 +1100,32 @@ agentRouter.get('/prune', async (req, res) => {
   else out = plan.del.map((f) => `del\t${here(f.path)}\t${f.size}`);
   await prisma.device.update({ where: { id: device.id }, data: { pruneHeld: plan.held, ...(plan.held === null && plan.del.length ? { pruneAllow: null } : {}) } });
   res.type('text/plain').send(out.join('\n') + (out.length ? '\n' : ''));
+});
+
+// What the device's storage holds, for its screens: the bytes of its lists' roms and, unless it deletes them by itself,
+// each rom in no list with its state (docs/sync.md)
+agentRouter.get('/space', async (req, res) => {
+  const device = await deviceFromToken(req);
+  const home = device.homeRoot ?? device.rootPath;
+  const plan = await prunePlan(device, home);
+  const out = [`games\t${plan.listBytes}`, `auto\t${device.pruneRoms ? 1 : 0}`];
+  if (!device.pruneRoms) {
+    const wanted = looseWanted(device);
+    const here = (p: string) => (device.homeRoot ? reroot(p, device.homeRoot, device.rootPath) : p);
+    const files = [...plan.del.map((f) => ({ ...f, state: 'here' })), ...plan.upload.map((f) => ({ ...f, state: 'send' })), ...plan.stuckFiles.map((f) => ({ ...f, state: 'stuck' }))].filter((f) => !wanted.has(f.path));
+    const systems = await prisma.system.findMany({ where: { slug: { in: [...new Set(files.map((f) => f.system))] } }, select: { slug: true, name: true } });
+    out.push(...systems.map((s) => `system\t${s.slug}\t${s.name}`), ...files.map((f) => `file\t${f.system}\t${f.size}\t${f.state}\t${here(f.path)}`));
+  }
+  res.type('text/plain').send(out.join('\n') + '\n');
+});
+
+// Roms in no list the user chose to delete (body: their paths, one per line): "wanted<TAB>now<TAB>sent first"
+agentRouter.post('/space/clean', express.text({ limit: '4mb', type: '*/*' }), async (req, res) => {
+  const device = await deviceFromToken(req);
+  const home = device.homeRoot ?? device.rootPath;
+  const paths = new Set(String(req.body ?? '').split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean).map((p) => (device.homeRoot ? reroot(p, device.rootPath, home) : p)));
+  const n = await wantLoose(device, home, (f) => paths.has(f.path));
+  res.type('text/plain').send(`wanted\t${n.del}\t${n.upload}\n`);
 });
 
 // The user confirmed on the console a held deletion of "X-Count" roms

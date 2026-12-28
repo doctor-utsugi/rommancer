@@ -711,7 +711,7 @@ fn start_sync(app: &AppHandle, state: &AppState, key: String, mode: Mode, roms: 
             engine.library = library(&app.state::<AppState>());
             engine.pc = true;
         }
-        let pruning = engine.prune.as_ref().is_some_and(|p| p.active());
+        let pruning = engine.prune.as_ref().is_some_and(|p| p.active() || p.chosen());
         engine.steps = match mode {
             Mode::Full => {
                 let mut v = vec!["saves"];
@@ -979,6 +979,27 @@ fn prune_set(app: AppHandle, state: State<AppState>, key: String, on: bool) -> R
     store.set(on);
     push_log(&app, &key, format!("prune: turned {}", if on { "on" } else { "off" }));
     start_sync(&app, &state, key, Mode::Saves, None)
+}
+
+/// What a device's storage holds and its games in no list; none while the server does not know, or cannot say
+#[tauri::command]
+async fn space_state(state: State<'_, AppState>, key: String) -> Result<Option<browse::Space>, String> {
+    let (api, roms, root) = browse_target(&state, &key)?;
+    tauri::async_runtime::spawn_blocking(move || browse::space_state(&api, roms.as_deref(), &root)).await.map_err(|e| e.to_string())
+}
+
+/// Deletes the games in no list at these paths: now those the server has, the others once it has them
+#[tauri::command]
+async fn space_clean(app: AppHandle, state: State<'_, AppState>, key: String, paths: Vec<String>) -> Result<(), String> {
+    let t = target(&state, &key)?;
+    let store = t.prune_store(&app).ok_or("this device's own client keeps this setting")?;
+    let count = paths.len();
+    tauri::async_runtime::spawn_blocking(move || t.api().post_text("/agent/space/clean", paths.join("\n").into_bytes(), &[]).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())??;
+    store.set_chosen(true);
+    push_log(&app, &key, format!("prune: {count} roms in no list chosen"));
+    start_sync(&app, &state, key, Mode::Full, Some(false))
 }
 
 /// The user confirmed a held deletion of more than half of the games: the server is told, then the deletion runs
@@ -1478,6 +1499,8 @@ pub fn run() {
             prune_state,
             prune_set,
             prune_confirm,
+            space_state,
+            space_clean,
             set_tray,
             local_wifi,
             browse_systems,

@@ -511,7 +511,19 @@
       "held": "Stopped: {{count}} of the {{total}} roms (more than half) were about to be deleted. A list may have been emptied.",
       "heldGo": "Delete them anyway",
       "heldConfirm": "Delete {{count}} roms from the console?",
-      "heldKeep": "Keep them (turns deleting off on this console)"
+      "heldKeep": "Keep them (turns deleting off on this console)",
+      "loose_one": "{{count}} game outside its lists takes up {{bytes}}.",
+      "loose_other": "{{count}} games outside its lists take up {{bytes}}.",
+      "looseGames_one": "{{count}} game",
+      "looseGames_other": "{{count}} games",
+      "looseHelp": "Saves stay on the console, and the games can be downloaded again from the server.",
+      "clean_one": "Delete {{count}} game ({{bytes}})",
+      "clean_other": "Delete {{count}} games ({{bytes}})",
+      "cleanConfirm_one": "Delete {{count}} game from the console? It frees {{bytes}}.",
+      "cleanConfirm_other": "Delete {{count}} games from the console? It frees {{bytes}}.",
+      "cleanOld": "To delete them from here, update Rommancer Sync on the console and sync once.",
+      "wanted_one": "{{count}} game will be deleted at the next sync, once the server has it.",
+      "wanted_other": "{{count}} games will be deleted at the next sync, once the server has them."
     },
     "bulk": {
       "button": "Add games in bulk",
@@ -755,7 +767,12 @@
       "treeTitle": "What to copy to this console",
       "treeTotal": "{{need}} of the ticked items still to copy · {{budget}} fits without touching the reserve",
       "there": "already there",
-      "listNoFit": "Not everything in its lists fits on {{device}}: {{over}} too much. What fits is copied in order."
+      "listNoFit": "Not everything in its lists fits on {{device}}: {{over}} too much. What fits is copied in order.",
+      "part": {
+        "games": "Games",
+        "other": "Other files",
+        "free": "Free"
+      }
     },
     "storage": {
       "source": "Read-only",

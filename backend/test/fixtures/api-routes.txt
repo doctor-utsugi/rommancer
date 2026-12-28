@@ -63,6 +63,7 @@ GET /api/v1/agent/pulls
 GET /api/v1/agent/rom
 GET /api/v1/agent/roms
 GET /api/v1/agent/roots
+GET /api/v1/agent/space
 GET /api/v1/agent/ssh-key
 GET /api/v1/agent/thumb
 GET /api/v1/agent/whoami
@@ -212,6 +213,7 @@ POST /api/v1/agent/prune/confirm
 POST /api/v1/agent/prune/saves
 POST /api/v1/agent/pull/:id
 POST /api/v1/agent/roms-folder
+POST /api/v1/agent/space/clean
 POST /api/v1/agent/start
 POST /api/v1/agent/sync
 POST /api/v1/agent/thumb
@@ -228,6 +230,7 @@ POST /api/v1/devices/:id/config/apply
 POST /api/v1/devices/:id/config/backup
 POST /api/v1/devices/:id/config/versions/:v/restore
 POST /api/v1/devices/:id/lists/preview
+POST /api/v1/devices/:id/prune/clean
 POST /api/v1/devices/:id/prune/confirm
 POST /api/v1/devices/:id/pull
 POST /api/v1/devices/:id/pull-preview

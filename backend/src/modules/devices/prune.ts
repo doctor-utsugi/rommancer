@@ -7,7 +7,7 @@
  * stored; without that it stays. Turned on is the user's word: no deletion waits for another.
  */
 import path from 'node:path';
-import type { Device, Firmware } from '@prisma/client';
+import { Prisma, type Device, type Firmware } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { hasPermission, normalizePermissions } from '../../lib/permissions.js';
 import { ownedRomIds } from '../roms/service.js';
@@ -16,6 +16,7 @@ import { devicePlan } from './plan.js';
 export interface PruneFile {
   path: string;
   size: number;
+  system: string;
 }
 
 export interface PrunePlan {
@@ -25,8 +26,11 @@ export interface PrunePlan {
   upload: PruneFile[];
   /** Files that stay although in no list: the server cannot get them */
   stuck: number;
+  stuckFiles: PruneFile[];
   /** Roms with a system on the device */
   total: number;
+  /** What the ones that stay for being in its lists take up */
+  listBytes: number;
   /** Always null: kept for clients that still read it */
   held: number | null;
 }
@@ -53,7 +57,8 @@ export async function prunePlan(device: Device & { firmware: Firmware }, home = 
   const slugOf = new Map(games.map((g) => [g.id, g.system.slug]));
   // A frontend's games (LaunchBox) are the user's library, never Rommancer's to delete
   const launched = ((device.launcher ?? null) as { roms?: Record<string, unknown> } | null)?.roms ?? {};
-  const roms = rows.filter((r) => (r.systemSlug ?? slugOf.get(r.gameId ?? r.baseGameId ?? 0)) && !(r.path in launched));
+  const systemOf = (r: (typeof rows)[number]) => r.systemSlug ?? slugOf.get(r.gameId ?? r.baseGameId ?? 0);
+  const roms = rows.filter((r) => systemOf(r) && !(r.path in launched));
   const stays = (r: (typeof rows)[number]) => listPaths.has(r.path) || (r.gameId !== null && listGames.has(r.gameId));
   const kept = new Map<string, string[]>();
   for (const r of roms.filter(stays)) {
@@ -61,6 +66,8 @@ export async function prunePlan(device: Device & { firmware: Firmware }, home = 
     kept.set(dir, [...(kept.get(dir) ?? []), stem(path.posix.basename(r.path))]);
   }
   const extra = roms.filter((r) => !stays(r) && !companionOf(r.path, kept));
+  const bytes = (rs: typeof roms) => rs.reduce((n, r) => n + Number(r.size), 0);
+  const listBytes = bytes(roms) - bytes(extra);
   // On the server: its rom is owned, the same content is stored, or a fetch of this very file finished
   const ownedRoms = await ownedRomIds({ romIds: [...new Set(extra.flatMap((r) => (r.romId ? [r.romId] : [])))], include: 'any' });
   const sha1s = [...new Set(extra.flatMap((r) => [r.sha1, r.headerlessSha1].filter((x): x is string => !!x)))];
@@ -72,17 +79,17 @@ export async function prunePlan(device: Device & { firmware: Firmware }, home = 
   const canFetch = device.allowPull && !!user && hasPermission({ role: user.role, permissions: normalizePermissions(user.permissions) }, 'roms.upload');
   const del: PruneFile[] = [];
   const upload: PruneFile[] = [];
-  let stuck = 0;
+  const stuckFiles: PruneFile[] = [];
   for (const r of extra) {
-    const file = { path: r.path, size: Number(r.size) };
+    const file = { path: r.path, size: Number(r.size), system: systemOf(r)! };
     const onServer = (r.romId && ownedRoms.has(r.romId)) || (r.sha1 && stored.has(r.sha1)) || (r.headerlessSha1 && stored.has(r.headerlessSha1)) || pullOf.get(r.path) === 'done';
     if (onServer) del.push(file);
     else if (canFetch && pullOf.get(r.path) !== 'failed') upload.push(file);
-    else stuck++;
+    else stuckFiles.push(file);
   }
   // Turned on (here or on the console) is the user's word: nothing waits for a second one. Only files the server
   // holds are deleted, so nothing is lost whatever the size of the deletion
-  return { del, upload, stuck, total: roms.length, held: null };
+  return { del, upload, stuck: stuckFiles.length, stuckFiles, total: roms.length, listBytes, held: null };
 }
 
 /** Asks the device for the files still to fetch before they can be deleted (once per file) */
@@ -93,4 +100,28 @@ export async function queuePrunePulls(deviceId: number, files: PruneFile[]) {
   );
   const fresh = files.filter((f) => !queued.has(f.path));
   if (fresh.length) await prisma.devicePull.createMany({ data: fresh.map((f) => ({ deviceId, path: f.path })) });
+}
+
+/** The roms in no list the user chose to delete from a device that does not delete them by itself */
+export const looseWanted = (device: Device) => new Set(Array.isArray(device.looseWanted) ? (device.looseWanted as string[]) : []);
+
+/** What the plan holds of the roms chosen; the choice forgets those already gone, back in a list or stuck */
+export async function wantedPlan(device: Device, plan: PrunePlan): Promise<Pick<PrunePlan, 'del' | 'upload'>> {
+  const wanted = looseWanted(device);
+  const del = plan.del.filter((f) => wanted.has(f.path));
+  const upload = plan.upload.filter((f) => wanted.has(f.path));
+  if (del.length + upload.length !== wanted.size) await saveWanted(device.id, [...del, ...upload].map((f) => f.path));
+  return { del, upload };
+}
+
+const saveWanted = (id: number, paths: string[]) => prisma.device.update({ where: { id }, data: { looseWanted: paths.length ? paths : Prisma.DbNull } });
+
+/** Adds the files PICK takes to the roms to delete once; the device deletes them at its next pass */
+export async function wantLoose(device: Device & { firmware: Firmware }, home: string, pick: (f: PruneFile) => boolean) {
+  const plan = await prunePlan(device, home);
+  const del = plan.del.filter(pick);
+  const upload = plan.upload.filter(pick);
+  await saveWanted(device.id, [...new Set([...looseWanted(device), ...[...del, ...upload].map((f) => f.path)])]);
+  await queuePrunePulls(device.id, upload);
+  return { del: del.length, upload: upload.length };
 }
