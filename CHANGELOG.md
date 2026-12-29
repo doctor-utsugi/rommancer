@@ -3,6 +3,16 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 0.2.2 (2026-12-29)
+
+- Disc images (PSP, PS1, PS2, Saturn, Mega-CD, GameCube, Wii; also in CSO, ZSO, CHD and RVZ) are named by the game
+  code written inside them within seconds of a scan starting, instead of after their whole disc is read. The full read
+  still follows, smallest files first, and confirms them.
+- Reading and checking files uses several processor cores, and the server stays responsive while it scans.
+  `ROMMANCER_HASH_THREADS` sets how many (one less than the cores by default, at most 8; 0 turns it off).
+- The search finds a game by any of its roms' names: "Lufia" finds the GBA game listed under its Japanese title.
+- A console asking which game a CSO or ZSO file is gets an answer again (broken in 0.2.1).
+
 ## 0.2.1 (2026-12-29)
 
 - Scanning a large collection is much faster to show results. Every new file is added to the library in a few minutes,

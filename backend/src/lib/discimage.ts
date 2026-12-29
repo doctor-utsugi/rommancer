@@ -191,20 +191,23 @@ class CsoReader extends BlockReader {
   constructor(
     private fd: fs.promises.FileHandle,
     public format: 'cso' | 'zso',
+    // A header probe reads a few blocks from bytes a device sent: no read-ahead there
+    private readAhead = CSO_READ_AHEAD,
+    private knownSize?: number,
   ) {
     super();
   }
   private async raw(start: number, end: number) {
     const a = this.ahead;
     if (!a || start < a.start || end > a.start + a.buf.length) {
-      const buf = Buffer.alloc(Math.max(end, Math.min(start + CSO_READ_AHEAD, this.fileSize)) - start);
+      const buf = Buffer.alloc(Math.max(end, Math.min(start + this.readAhead, this.fileSize)) - start);
       await this.fd.read(buf, 0, buf.length, start);
       this.ahead = { start, buf };
     }
     return this.ahead!.buf.subarray(start - this.ahead!.start, end - this.ahead!.start);
   }
   async init() {
-    this.fileSize = (await this.fd.stat()).size;
+    this.fileSize = this.knownSize ?? (await this.fd.stat()).size;
     const h = Buffer.alloc(0x18);
     await this.fd.read(h, 0, 0x18, 0);
     const magic = h.toString('latin1', 0, 4);
@@ -354,7 +357,7 @@ export async function discId(readAt: (pos: number, len: number) => Promise<Buffe
 }
 
 /** A CSO/ZSO read through any byte source (a header probe holding only the bytes a device sent) */
-export async function openCsoOn(src: { read(pos: number, len: number): Promise<Buffer> }, format: 'cso' | 'zso') {
+export async function openCsoOn(src: { size: number; read(pos: number, len: number): Promise<Buffer> }, format: 'cso' | 'zso') {
   const fd = {
     async read(buf: Buffer, off: number, len: number, pos: number) {
       const b = await src.read(pos, len);
@@ -363,7 +366,7 @@ export async function openCsoOn(src: { read(pos: number, len: number): Promise<B
     },
     async close() {},
   } as unknown as fs.promises.FileHandle;
-  const r = new CsoReader(fd, format);
+  const r = new CsoReader(fd, format, 0, src.size);
   await r.init();
   return r;
 }

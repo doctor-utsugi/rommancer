@@ -4,14 +4,17 @@ import type { MatchStatus, Prisma, RomFile, RomPath, System } from '@prisma/clie
 import { refreshHealth } from '../storage/health.js';
 import { prisma } from '../../lib/prisma.js';
 import { sha1 } from '../../lib/crypto.js';
-import { hashFile, hashStream, type FileHashes } from '../../lib/hash.js';
+import { type FileHashes } from '../../lib/hash.js';
+import { hashPool } from '../../lib/hashpool.js';
+import { FileSource, readHeader } from '../../lib/romheader.js';
+import { serialMatch } from '../saves/probe.js';
 import { parseCue } from '../../lib/cdreader.js';
 import { raHashArcade, raHashFile, raHashFromHashes, raHashGamecubeFrom, raHashWiiFrom } from '../../lib/rahash.js';
 import { RvzReader } from '../../lib/rvz.js';
 import { discId, openDiscImage } from '../../lib/discimage.js';
 import { identifyHacks } from '../hacks/identify.js';
 import { normalizeTitle, parseRomName } from '../../lib/romname.js';
-import { chdInfo, extractChd, extractEntryStream, extractEntryToFile, listArchive, tmpDir } from '../../lib/tools.js';
+import { chdInfo, extractChd, extractEntryToFile, listArchive, tmpDir } from '../../lib/tools.js';
 import type { JobContext } from '../../lib/jobs.js';
 import { env } from '../../config/env.js';
 import { ARCHIVE_EXTS, folderKey, guessSystem, systemIndex, type SystemIndex } from './systems.js';
@@ -156,7 +159,7 @@ export async function processFile(full: string, rel: string, idx: SystemIndex, f
     const rows: FileRow[] = [];
     for (const e of entries) {
       const esys = guessSystem(idx, guessRel, forced, e.path);
-      const h = await hashStream(extractEntryStream(full, e.path), esys?.headerType ?? 'none', e.size);
+      const h = await hashPool.entry(full, e.path, esys?.headerType ?? 'none', e.size);
       let ra = esys ? raHashFromHashes(esys.slug, h) : null;
       if (!ra && esys && ['n64', 'nds', 'gc', 'wii', 'psx', 'ps2', 'psp'].includes(esys.slug)) {
         const dir = await tmpDir('ra');
@@ -184,9 +187,9 @@ export async function processFile(full: string, rel: string, idx: SystemIndex, f
       if (sys) ra = await raHashFile(sys.slug, out);
       if (out.endsWith('.cue')) {
         const cue = await parseCue(out);
-        for (const f of cue.files) rows.push({ archiveEntry: path.basename(f), hashes: await hashFile(f), raHash: null, systemId: sys?.id ?? null });
+        for (const f of cue.files) rows.push({ archiveEntry: path.basename(f), hashes: await hashPool.file(f), raHash: null, systemId: sys?.id ?? null });
       } else {
-        rows.push({ archiveEntry: path.basename(out), hashes: await hashFile(out), raHash: null, systemId: sys?.id ?? null });
+        rows.push({ archiveEntry: path.basename(out), hashes: await hashPool.file(out), raHash: null, systemId: sys?.id ?? null });
       }
       if (!ra && !sys) {
         // Unknown system: disc algorithms are tried after matching
@@ -209,12 +212,12 @@ export async function processFile(full: string, rel: string, idx: SystemIndex, f
           const discSys = (d.platform ? idx.bySlug.get(d.platform) : null) ?? sys;
           ctx?.log(`${r.format.toUpperCase()} ${rel}: ${d.id} rev ${d.revision}`);
           const ra = discSys?.slug === 'gc' ? await raHashGamecubeFrom(readAt) : discSys?.slug === 'wii' ? await raHashWiiFrom(readAt) : null;
-          const h = await r.hashIso();
+          const h = await hashPool.disc(full);
           return [{ archiveEntry: null, hashes: h, raHash: ra, systemId: discSys?.id ?? null, container: r.format, discId: `${d.id}/${d.revision}`, byDiscId: { id: d.id, revision: d.revision } }];
         }
         // CSO/ZSO keep the whole ISO: verifiable against Redump
         ctx?.log(`Rebuilding ${rel} (${r.format.toUpperCase()}, ${r.isoSize} bytes)`);
-        const h = await r.hashIso();
+        const h = await hashPool.disc(full);
         return [{ archiveEntry: null, hashes: h, raHash: null, systemId: sys?.id ?? null, container: r.format }];
       } finally {
         await r.close();
@@ -227,7 +230,7 @@ export async function processFile(full: string, rel: string, idx: SystemIndex, f
     const r = await RvzReader.open(full);
     try {
       ctx?.log(`Rebuilding ${rel} (${r.discType === 2 ? 'Wii' : 'GameCube'}, ${r.isoSize} bytes)`);
-      const h = await r.hashIso();
+      const h = await hashPool.rvz(full);
       const discSys = sys ?? idx.bySlug.get(r.discType === 2 ? 'wii' : 'gc') ?? null;
       const readAt = (pos: number, len: number) => r.read(pos, len);
       const ra = discSys?.slug === 'gc' ? await raHashGamecubeFrom(readAt) : discSys?.slug === 'wii' ? await raHashWiiFrom(readAt) : null;
@@ -237,7 +240,7 @@ export async function processFile(full: string, rel: string, idx: SystemIndex, f
     }
   }
 
-  const h = await hashFile(full, sys?.headerType ?? 'none');
+  const h = await hashPool.file(full, sys?.headerType ?? 'none');
   let ra: string | null = null;
   if (ext !== '.bin' || !sys || sys.mediaType !== 'disc') ra = await raForFile(sys, h, full);
   return [{ archiveEntry: null, hashes: h, raHash: ra, systemId: sys?.id ?? null }];
@@ -248,6 +251,25 @@ const MASS_REMOVAL_MIN = 50;
 const GONE_KEEP_DAYS = 30;
 
 /** Files hashed at once in a scan (ROMMANCER_SCAN_WORKERS): reading several overlaps disk waits with hashing */
+/** Disc images named by their game code before hashing, from this size: smaller ones hash in seconds anyway */
+const CODE_MIN_SIZE = 64 * 1024 * 1024;
+const CODE_EXTS = new Set(['.iso', '.bin', '.img', '.chd', '.cso', '.zso', '.gcm', '.rvz', '.wia', '.wbfs', '.ciso']);
+
+/** The rom a disc image's game code names (PSP, PS1, PS2, Saturn, Mega-CD, GameCube, Wii), if only one fits */
+async function byGameCode(full: string, rel: string) {
+  const src = await FileSource.open(full);
+  try {
+    const id = await readHeader(full, src);
+    if (!id) return null;
+    const hit = await serialMatch(id.platform, id.serial, rel, false);
+    if (!hit?.romId || hit.fan) return null;
+    const part = await prisma.romPart.findFirst({ where: { romId: hit.romId }, orderBy: { id: 'asc' }, select: { id: true, rom: { select: { game: { select: { systemId: true } } } } } });
+    return part ? { romPartId: part.id, systemId: part.rom.game.systemId } : null;
+  } finally {
+    await src.close();
+  }
+}
+
 const SCAN_WORKERS = Math.max(1, Math.min(16, Number(process.env.ROMMANCER_SCAN_WORKERS) || 3));
 
 /**
@@ -364,13 +386,56 @@ export async function scanPath(romPathId: number, ctx?: JobContext, force = fals
     removed = goneIds.length;
   }
 
-  // Phase 2: the pending files are read and identified by their hashes, several at once. Also those an earlier scan
-  // left pending (stopped, or the server restarted)
-  const pending = await prisma.romFile.findMany({ where: { romPathId, pending: true }, select: { id: true, relativePath: true }, orderBy: { id: 'asc' } });
-  ctx?.log(`${stats.registered} files registered, ${stats.skipped} unchanged; identifying ${pending.length}, ${SCAN_WORKERS} at a time`);
-  let next = 0;
-  let done = 0;
   let stop: unknown = null;
+  /** Runs fn over the items, SCAN_WORKERS at a time, until the job is cancelled */
+  const each = async <T extends { relativePath: string }>(items: T[], fn: (item: T) => Promise<void>) => {
+    let next = 0;
+    let done = 0;
+    const worker = async () => {
+      while (stop === null && next < items.length) {
+        const item = items[next++];
+        try {
+          await fn(item);
+        } catch (e) {
+          stats.errors++;
+          ctx?.log(`Error in ${item.relativePath}: ${e instanceof Error ? e.message : e}`);
+        }
+        done++;
+        try {
+          await ctx?.progress(done, items.length, item.relativePath);
+        } catch (e) {
+          stop = e;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: SCAN_WORKERS }, worker));
+    if (stop !== null) throw stop;
+  };
+
+  // Phase 2: the pending files are read and identified by their hashes, several at once. Also those an earlier scan
+  // left pending (stopped, or the server restarted). Smallest first, so most of a library is done early
+  const pending = await prisma.romFile.findMany({
+    where: { romPathId, pending: true },
+    select: { id: true, relativePath: true, fileSize: true, romPartId: true },
+    orderBy: [{ fileSize: 'asc' }, { id: 'asc' }],
+  });
+
+  // Before that, big disc images are named by the game code inside them (a few KB read): hashing a whole PSP or
+  // PS2 disc takes minutes. The hashes still come after, and confirm or correct it
+  const coded = pending.filter((r) => !r.romPartId && Number(r.fileSize) >= CODE_MIN_SIZE && CODE_EXTS.has(path.extname(r.relativePath).toLowerCase()));
+  if (coded.length) {
+    ctx?.log(`Reading the game code of ${coded.length} disc images`);
+    let named = 0;
+    await each(coded, async (row) => {
+      const hit = await byGameCode(path.join(rp.path, row.relativePath), row.relativePath);
+      if (!hit) return;
+      await prisma.romFile.updateMany({ where: { id: row.id, pending: true }, data: { status: 'UNVERIFIED', romPartId: hit.romPartId, systemId: hit.systemId } });
+      named++;
+    });
+    ctx?.log(`${named} of ${coded.length} disc images named by their game code`);
+  }
+
+  ctx?.log(`${stats.registered} files registered, ${stats.skipped} unchanged; identifying ${pending.length}, ${SCAN_WORKERS} at a time`);
   const identify = async (row: { id: number; relativePath: string }) => {
     const rel = row.relativePath;
     const full = path.join(rp.path, rel);
@@ -404,6 +469,11 @@ export async function scanPath(romPathId: number, ctx?: JobContext, force = fals
         if (m.status === 'UNKNOWN' && r.byDiscId) {
           const d = await matchByDiscId(r.systemId, r.byDiscId.id, r.byDiscId.revision);
           if (d) m = { status: 'UNVERIFIED', romPartId: d.romPartId, romHackId: null, systemId: d.systemId };
+        }
+        // A disc whose hashes no DAT knows (trimmed, patched, a CHD of other settings) keeps the game its code names
+        if (m.status === 'UNKNOWN' && !r.archiveEntry && st.size >= CODE_MIN_SIZE && CODE_EXTS.has(path.extname(rel).toLowerCase())) {
+          const c = await byGameCode(full, rel).catch(() => null);
+          if (c) m = { status: 'UNVERIFIED', romPartId: c.romPartId, romHackId: null, systemId: c.systemId };
         }
         let raHash = r.raHash;
         const systemId = m.systemId ?? r.systemId;
@@ -445,25 +515,7 @@ export async function scanPath(romPathId: number, ctx?: JobContext, force = fals
       else stats.unknown++;
     }
   };
-  const worker = async () => {
-    while (stop === null && next < pending.length) {
-      const row = pending[next++];
-      try {
-        await identify(row);
-      } catch (e) {
-        stats.errors++;
-        ctx?.log(`Error in ${row.relativePath}: ${e instanceof Error ? e.message : e}`);
-      }
-      done++;
-      try {
-        await ctx?.progress(done, pending.length, row.relativePath);
-      } catch (e) {
-        stop = e;
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: SCAN_WORKERS }, worker));
-  if (stop !== null) throw stop;
+  await each(pending, identify);
   await prisma.romFileGone.deleteMany({ where: { goneAt: { lt: new Date(Date.now() - GONE_KEEP_DAYS * 86400_000) } } });
   const linked = (await identifyHacks({ romPathId }, ctx)).linked;
   await linkRaGames();

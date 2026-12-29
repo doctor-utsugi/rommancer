@@ -57,9 +57,10 @@ collectionRouter.get('/games', async (req, res) => {
     .parse(req.query);
   const where: Prisma.GameWhereInput = {};
   if (q.systemId) where.systemId = q.systemId;
-  // Every word, in any order: "pokemon card" finds "Pokemon Trading Card Game"
+  // Every word, in any order: "pokemon card" finds "Pokemon Trading Card Game". Also in the names of the game's roms,
+  // since a game may be titled after another region ("Lufia - The Ruins of Lore" is "Chinmoku no Iseki")
   const words = (q.q ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8);
-  const titleWords: Prisma.GameWhereInput[] = words.map((w) => ({ title: { contains: w } }));
+  const titleWords: Prisma.GameWhereInput[] = words.map((w) => ({ OR: [{ title: { contains: w } }, { roms: { some: { name: { contains: w } } } }] }));
   if (q.workId) where.workId = q.workId;
   if (q.franchiseId) where.work = { franchiseId: q.franchiseId };
   if (q.lowConfidence) where.groupConfidence = 'low';

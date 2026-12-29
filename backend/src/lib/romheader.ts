@@ -181,6 +181,35 @@ interface Logical {
   read(pos: number, len: number): Promise<Buffer>;
 }
 
+/** A file on this server's disks as a Source: every byte is there, and chdman reads the file itself through a link */
+export class FileSource implements Source {
+  private constructor(
+    private fd: fs.promises.FileHandle,
+    public size: number,
+    private file: string,
+  ) {}
+  static async open(file: string) {
+    const fd = await fs.promises.open(file, 'r');
+    return new FileSource(fd, (await fd.stat()).size, file);
+  }
+  async read(pos: number, len: number) {
+    len = Math.max(0, Math.min(len, this.size - pos));
+    const b = Buffer.alloc(len);
+    if (len) await this.fd.read(b, 0, len, pos);
+    return b;
+  }
+  async writeSparse(dest: string) {
+    await fs.promises.rm(dest, { force: true });
+    await fs.promises.symlink(path.resolve(this.file), dest);
+  }
+  prefix() {
+    return this.size;
+  }
+  close() {
+    return this.fd.close();
+  }
+}
+
 const CD_SYNC = Buffer.from([0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0]);
 
 /** A disc's 2048-byte sectors over a plain image, a raw CD image (2352) or a CHD's CD frames (2448) */
