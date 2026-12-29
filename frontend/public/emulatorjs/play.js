@@ -85,9 +85,10 @@
     document.body.appendChild(s);
   });
   if (cfg.system === 'webmsx') {
+    document.getElementById('credit').hidden = false;
     document.getElementById('game').innerHTML = '<div id="wmsx"><div id="wmsx-screen"></div></div>';
     try {
-      await run(cfg.emulatorUrl);
+      await run('/emulatorjs/webmsx/wmsx.js');
       Object.assign(window.WMSX, { MACHINE: cfg.machine, CARTRIDGE1_URL: URL.createObjectURL(game), ALLOW_URL_PARAMETERS: false });
       window.WMSX.start?.();
     } catch (e) {

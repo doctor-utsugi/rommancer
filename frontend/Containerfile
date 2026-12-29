@@ -17,9 +17,16 @@ RUN mkdir -p /ejs && cd /ejs \
   && rm -f *.tgz \
   && sed -i 's/this.FS.filesystems.IDBFS, { autoPersist: true }/this.FS.filesystems.MEMFS, {}/' data/src/GameManager.js \
   && grep -q 'filesystems.MEMFS' data/src/GameManager.js
+# MSX: WebMSX by Paulo Augusto Peccin (https://github.com/ppeccin/WebMSX), its release with a free BIOS. Its author lets
+# others include it unchanged and credited (issue 4 there): keep the file as it is and the credit in play.html
+ARG WEBMSX=4f4009e86d3e0bb9be7dcd7f0a582b0cd411d660
+RUN mkdir -p /webmsx && cd /webmsx \
+  && node -e "fetch('https://raw.githubusercontent.com/ppeccin/WebMSX/$WEBMSX/release/stable/6.0/cbios/embedded/wmsx.js').then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() }).then((b) => require('fs').writeFileSync('wmsx.js', Buffer.from(b)))" \
+  && echo 'b620f8c812638bed93c5cfb88ddda010ff04d120b7e655e24468257cd4568a40  wmsx.js' | sha256sum -c -
 
 FROM docker.io/library/nginx:1.27-alpine
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 COPY --from=build /ejs/data /usr/share/nginx/html/emulatorjs/data
+COPY --from=build /webmsx /usr/share/nginx/html/emulatorjs/webmsx
 EXPOSE 80

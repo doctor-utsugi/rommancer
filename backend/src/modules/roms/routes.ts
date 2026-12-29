@@ -16,7 +16,7 @@ import { applyMeta } from '../scrape/meta.js';
 import { addPatch, makePatch, materializeHack } from '../patches/service.js';
 import { ownedGameIds, ownedRomIds, systemStats } from './service.js';
 import { progressFor } from '../ra/progress.js';
-import { WEB_SYSTEMS, webMsxFile } from '../../lib/websystems.js';
+import { WEB_SYSTEMS } from '../../lib/websystems.js';
 import { favoritesList, listGrew } from '../lists/service.js';
 import { refreshChildren } from '../lists/routes.js';
 
@@ -631,14 +631,13 @@ async function romPlay(romId: number) {
   const name = chd || (!file.archiveEntry && /\.[cz]so$/i.test(file.relativePath)) ? path.posix.basename(file.relativePath) : rom.parts[0].name;
   const size = Number(chd ? (file.fileSize ?? file.size) : file.archiveEntry ? file.size : (file.fileSize ?? file.size));
   if (size > PLAY_MAX) throw badRequest('This game is too big for the browser');
-  return { ...base, romName: name, romUrl: `/api/v1/roms/${rom.id}/download`, size, ...(await msxPlay(slug, name)) };
+  return { ...base, romName: name, romUrl: `/api/v1/roms/${rom.id}/download`, size, ...msxPlay(slug, name) };
 }
-/** MSX games have an emulator of their own, fetched before the page opens so a failure is told in Rommancer */
-async function msxPlay(slug: string, name: string) {
+/** What WebMSX needs besides, for an MSX game */
+function msxPlay(slug: string, name: string) {
   if (WEB_SYSTEMS[slug] !== 'webmsx') return {};
   if (!/\.(rom|mx1|mx2)$/i.test(name)) throw badRequest('Only MSX cartridges can be played in the browser');
-  await webMsxFile();
-  return { machine: slug === 'msx2' ? 'MSX2' : 'MSX1', emulatorUrl: '/api/v1/emulators/webmsx.js' };
+  return { machine: slug === 'msx2' ? 'MSX2' : 'MSX1' };
 }
 const arcadeZip = (set: string) => prisma.romFile.findFirst({ where: { relativePath: { endsWith: `/${set}.zip` }, romPart: { rom: { game: { system: { slug: 'fbneo' } } } } }, include: { romPath: true } });
 collectionRouter.get('/arcade/:set.zip', requirePerm('roms.download'), async (req, res) => {
@@ -647,10 +646,6 @@ collectionRouter.get('/arcade/:set.zip', requirePerm('roms.download'), async (re
   if (!f) throw notFound('Arcade set');
   await sendRomFile(res, { ...f, archiveEntry: null }, `${set}.zip`);
 });
-collectionRouter.get('/emulators/webmsx.js', requirePerm('roms.download'), async (_req, res) => {
-  const file = await webMsxFile();
-  res.type('application/javascript').send(await fs.promises.readFile(file));
-});
 async function hackPlay(hackId: number) {
   const hack = await prisma.romHack.findUnique({ where: { id: hackId }, include: { game: { include: { system: true } } } });
   if (!hack) throw notFound('Hack');
@@ -658,7 +653,7 @@ async function hackPlay(hackId: number) {
   if (!system) throw badRequest(`${hack.game.system.name} cannot be played in the browser`);
   const file = await prisma.romFile.findFirst({ where: { romHackId: hack.id }, select: { relativePath: true } });
   const name = file ? path.posix.basename(file.relativePath) : `${hack.title}.${hack.game.system.slug}`;
-  return { system, title: hack.title, kind: 'ROM', romName: name, romUrl: `/api/v1/hacks/${hack.id}/download`, ...(await msxPlay(hack.game.system.slug, name)) };
+  return { system, title: hack.title, kind: 'ROM', romName: name, romUrl: `/api/v1/hacks/${hack.id}/download`, ...msxPlay(hack.game.system.slug, name) };
 }
 collectionRouter.get('/roms/:id/play', requirePerm('roms.download'), async (req, res) => {
   const p = await romPlay(intParam(req));

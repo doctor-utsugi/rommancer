@@ -32,7 +32,6 @@ export async function openPlayer(path: string, t: (k: string) => string) {
     const p = await get<any>(path)
     const cfg = {
       ...p, romUrl: authUrl(p.romUrl), ...(p.fileUrl ? { fileUrl: authUrl(p.fileUrl) } : {}),
-      ...(p.emulatorUrl ? { emulatorUrl: authUrl(p.emulatorUrl) } : {}),
       ...(p.extra ? { extra: p.extra.map((x: { name: string; url: string }) => ({ name: x.name, url: authUrl(x.url) })) } : {}),
     }
     const url = `/emulatorjs/play.html#${encodeURIComponent(JSON.stringify(cfg))}`

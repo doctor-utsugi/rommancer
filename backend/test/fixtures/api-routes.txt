@@ -92,7 +92,6 @@ GET /api/v1/devices/consoles
 GET /api/v1/devices/emulators
 GET /api/v1/devices/firmwares
 GET /api/v1/devices/ssh-key
-GET /api/v1/emulators/webmsx.js
 GET /api/v1/files
 GET /api/v1/franchises
 GET /api/v1/franchises/:id

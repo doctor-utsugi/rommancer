@@ -10,7 +10,7 @@ your version and the newest one.
   it is just to try a game: nothing you do there is kept.
 - Games over 50 MB tell their size first and show the download's progress. PlayStation, PSP and Saturn are only offered
   on computers. PSP also needs Rommancer opened over HTTPS.
-- MSX runs on WebMSX, which your server downloads from its author the first time an MSX game is played.
+- MSX runs on WebMSX, by Paulo Augusto Peccin (https://webmsx.org).
 - Downloading a disc game stored as a CHD gives you the CHD.
 
 ## 1.119.0 (2026-12-29)

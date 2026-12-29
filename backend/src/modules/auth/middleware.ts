@@ -61,7 +61,7 @@ function toUser(p: Claims): AuthUser {
 }
 
 // Routes that accept the file token in the URL
-const FILE_ROUTES = [/^\/media\/\d+$/, /^\/lists\/\d+\/(download|export)$/, /^\/saves\/\d+\/versions\/\d+\/download$/, /^\/saves\/\d+\/rom$/, /^\/saves\/\d+\/versions\/\d+\/thumb$/, /^\/saves\/shared\/\d+\/(thumb|download)$/, /^\/saves\/cards\/\d+\/snapshots\/\d+$/, /^\/hacks\/\d+\/download$/, /^\/roms\/\d+\/download$/, /^\/arcade\/[\w-]+\.zip$/, /^\/emulators\/webmsx\.js$/, /^\/link\/package\/[a-z]+$/, /^\/devices\/\d+\/config\/versions\/\d+\/(zip|file)$/];
+const FILE_ROUTES = [/^\/media\/\d+$/, /^\/lists\/\d+\/(download|export)$/, /^\/saves\/\d+\/versions\/\d+\/download$/, /^\/saves\/\d+\/rom$/, /^\/saves\/\d+\/versions\/\d+\/thumb$/, /^\/saves\/shared\/\d+\/(thumb|download)$/, /^\/saves\/cards\/\d+\/snapshots\/\d+$/, /^\/hacks\/\d+\/download$/, /^\/roms\/\d+\/download$/, /^\/arcade\/[\w-]+\.zip$/, /^\/link\/package\/[a-z]+$/, /^\/devices\/\d+\/config\/versions\/\d+\/(zip|file)$/];
 
 FILE_ROUTES.push(/^\/journeys\/[a-f0-9-]{36}\/blob\/[a-f0-9]{40}$/);
 
