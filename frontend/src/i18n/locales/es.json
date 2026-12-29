@@ -467,7 +467,8 @@
     "seed": "Semilla de datos",
     "seedHelp": "Guarda en la carpeta seed/ los DATs importados, los hashes de RetroAchievements y lo scrapeado (metadatos y multimedia). Al desplegar otra instancia con esa carpeta se carga todo al arrancar sin volver a descargarlo.",
     "seedExport": "Exportar semilla",
-    "seedApply": "Aplicar semilla"
+    "seedApply": "Aplicar semilla",
+    "pendingRead": "Sin leer todavía"
   },
   "jobs": {
     "PENDING": "En cola",

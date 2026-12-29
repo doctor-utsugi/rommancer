@@ -97,7 +97,12 @@ export function AdminFilesPage() {
                   </p>
                 </TableCell>
                 <TableCell>
-                  <Badge variant={f.status === 'UNKNOWN' ? 'outline' : f.status === 'UNVERIFIED' ? 'destructive' : 'secondary'}>{t(`admin.${f.status}`)}</Badge>
+                  {f.pending ? (
+                    // Registered by a scan still under way: identified by its name at most, until it is read
+                    <Badge variant="outline">{t('admin.pendingRead')}</Badge>
+                  ) : (
+                    <Badge variant={f.status === 'UNKNOWN' ? 'outline' : f.status === 'UNVERIFIED' ? 'destructive' : 'secondary'}>{t(`admin.${f.status}`)}</Badge>
+                  )}
                   {f.uploadedBy && <p className="text-xs text-muted-foreground">{t('more.tags.uploadedBy', { user: f.uploadedBy })}</p>}
                 </TableCell>
                 <TableCell>{formatBytes(f.size)}</TableCell>

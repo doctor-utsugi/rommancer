@@ -3,6 +3,15 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 0.2.1 (2026-12-29)
+
+- Scanning a large collection is much faster to show results. Every new file is added to the library in a few minutes,
+  before it is read: one named and sized like a known dump (No-Intro, Redump) already appears as that game. Then the
+  files are read and identified in the background, three at a time. Administration > Files marks the ones not read yet.
+- A scan that stops halfway, or a server restart, no longer loses work: the next scan carries on with the files left.
+- PSP games in CSO or ZSO are read many times faster.
+- `ROMMANCER_SCAN_WORKERS` sets how many files are read at once (3 by default; 1 suits a single hard disk best).
+
 ## 0.2.0 (2026-12-29)
 
 - Rommancer's version numbers start again at 0.2.0, which is newer than every 1.x before it.

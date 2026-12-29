@@ -467,7 +467,8 @@
     "seed": "Data seed",
     "seedHelp": "Saves to the seed/ folder the imported DATs, RetroAchievements hashes and scraped data (metadata and media). Deploying another instance with that folder loads everything on startup without downloading it again.",
     "seedExport": "Export seed",
-    "seedApply": "Apply seed"
+    "seedApply": "Apply seed",
+    "pendingRead": "Not read yet"
   },
   "jobs": {
     "PENDING": "Queued",

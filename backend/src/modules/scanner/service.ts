@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { MatchStatus, RomFile, RomPath, System } from '@prisma/client';
+import type { MatchStatus, Prisma, RomFile, RomPath, System } from '@prisma/client';
 import { refreshHealth } from '../storage/health.js';
 import { prisma } from '../../lib/prisma.js';
 import { sha1 } from '../../lib/crypto.js';
@@ -247,6 +247,31 @@ export async function processFile(full: string, rel: string, idx: SystemIndex, f
 const MASS_REMOVAL_MIN = 50;
 const GONE_KEEP_DAYS = 30;
 
+/** Files hashed at once in a scan (ROMMANCER_SCAN_WORKERS): reading several overlaps disk waits with hashing */
+const SCAN_WORKERS = Math.max(1, Math.min(16, Number(process.env.ROMMANCER_SCAN_WORKERS) || 3));
+
+/**
+ * Files whose name and size are exactly a verified dump's (No-Intro and Redump name their files), for a pending row
+ * until its hashes are read. Archives are left out: their name says nothing of what is inside
+ */
+async function byFileName(batch: { rel: string; st: fs.Stats }[], idx: SystemIndex, forced: System | null, rootName: string) {
+  const out = new Map<string, { romPartId: number; systemId: number }>();
+  const loose = batch.filter(({ rel }) => !ARCHIVE_EXTS.has(path.extname(rel).toLowerCase()));
+  if (!loose.length) return out;
+  const parts = await prisma.romPart.findMany({
+    where: { name: { in: [...new Set(loose.map(({ rel }) => path.basename(rel)))] }, rom: { datSource: { type: { not: 'USER' } } } },
+    select: { id: true, name: true, size: true, rom: { select: { game: { select: { systemId: true } } } } },
+  });
+  if (!parts.length) return out;
+  for (const { rel, st } of loose) {
+    const name = path.basename(rel).toLowerCase();
+    const sys = guessSystem(idx, path.join(rootName, rel), forced);
+    const hit = parts.find((p) => p.name.toLowerCase() === name && Number(p.size) === st.size && (!sys || p.rom.game.systemId === sys.id));
+    if (hit) out.set(rel, { romPartId: hit.id, systemId: hit.rom.game.systemId });
+  }
+  return out;
+}
+
 export async function scanPath(romPathId: number, ctx?: JobContext, force = false, allowMassRemoval = false) {
   const rp = await prisma.romPath.findUniqueOrThrow({ where: { id: romPathId } });
   const base = await systemIndex();
@@ -274,96 +299,51 @@ export async function scanPath(romPathId: number, ctx?: JobContext, force = fals
     byRel.set(e.relativePath, list);
   }
   const seen = new Set<string>();
-  const stats = { files: files.length, hashed: 0, skipped: 0, reused: 0, matched: 0, hacks: 0, unknown: 0, errors: 0 };
+  const stats = { files: files.length, registered: 0, hashed: 0, skipped: 0, reused: 0, matched: 0, hacks: 0, unknown: 0, errors: 0 };
   const rootName = path.basename(rp.path);
 
+  // Phase 1: new and changed files go in at once, unread, as pending rows. One whose name and size are a dump's
+  // counts as that rom until its hashes say otherwise, so a large library shows up in minutes rather than days
+  const fresh: { rel: string; st: fs.Stats }[] = [];
   for (const [i, full] of files.entries()) {
     const rel = path.relative(rp.path, full);
     seen.add(rel);
-    const st = await fs.promises.stat(full);
-    const prev = byRel.get(rel);
-    if (!force && prev?.length && prev.every((p) => Number(p.mtimeMs) === Math.floor(st.mtimeMs) && Number(p.fileSize) === st.size)) {
-      stats.skipped++;
-      await ctx?.progress(i + 1, files.length, rel);
-      continue;
-    }
     try {
-      const qh = await quickHash(full, st.size);
-      // Large file already hashed under another path or name (moved or renamed files keep their date):
-      // its hashes are reused. Small ones are always hashed, which is cheaper than risking it.
-      // Same size and quick hash: copies to another disk usually change the date, so it is not compared
-      const known =
-        st.size > REUSE_MIN_SIZE && !force
-          ? await prisma.romFile.findFirst({ where: { quickHash: qh, fileSize: BigInt(st.size) }, select: { romPathId: true, relativePath: true } })
-          : null;
-      // ...or a file that disappeared from another folder (moved), remembered for a while
-      const gone =
-        !known && st.size > REUSE_MIN_SIZE && !force ? await prisma.romFileGone.findMany({ where: { quickHash: qh, fileSize: BigInt(st.size) }, orderBy: { goneAt: 'desc' }, take: 20 }) : [];
-      const goneRows = gone.length ? gone.filter((g) => (g.data as { relativePath?: string }).relativePath === (gone[0].data as { relativePath?: string }).relativePath).map((g) => fromGone(g.data)) : [];
-      if (known || goneRows.length) {
-        const rows = known ? await prisma.romFile.findMany({ where: { romPathId: known.romPathId, relativePath: known.relativePath } }) : goneRows;
-        if (prev?.length) await prisma.romFile.deleteMany({ where: { id: { in: prev.map((p) => p.id) } } });
-        for (const { id: _id, romPathId: _rp, pathKey: _pk, relativePath: _rel, scannedAt: _s, ...data } of rows) {
-          await prisma.romFile.create({
-            data: { ...data, romPathId, relativePath: rel, pathKey: pathKey(rel, data.archiveEntry), mtimeMs: BigInt(Math.floor(st.mtimeMs)), fileSize: BigInt(st.size) },
-          });
-          if (data.status === 'MATCHED') stats.matched++;
-          else if (data.status === 'HACK') stats.hacks++;
-          else stats.unknown++;
-        }
-        stats.reused++;
-        await ctx?.progress(i + 1, files.length, rel);
-        continue;
-      }
-      const rows = await processFile(full, rel, idx, forced, rootName, ctx);
-      if (prev?.length) await prisma.romFile.deleteMany({ where: { id: { in: prev.map((p) => p.id) } } });
-      for (const r of rows) {
-        let m = await matchHashes(r.hashes as FileHashes);
-        if (m.status === 'UNKNOWN' && r.byDiscId) {
-          const d = await matchByDiscId(r.systemId, r.byDiscId.id, r.byDiscId.revision);
-          if (d) m = { status: 'UNVERIFIED', romPartId: d.romPartId, romHackId: null, systemId: d.systemId };
-        }
-        let raHash = r.raHash;
-        const systemId = m.systemId ?? r.systemId;
-        // If the system is only known after matching, the RA hash is computed now
-        if (!raHash && m.systemId && !r.systemId && !r.archiveEntry) {
-          raHash = await raForFile(idx.byId.get(m.systemId) ?? null, r.hashes.md5 ? (r.hashes as FileHashes) : null, full);
-        }
-        await prisma.romFile.create({
-          data: {
-            romPathId,
-            pathKey: pathKey(rel, r.archiveEntry),
-            relativePath: rel,
-            archiveEntry: r.archiveEntry,
-            size: BigInt(r.hashes.size),
-            fileSize: BigInt(st.size),
-            quickHash: qh,
-            mtimeMs: BigInt(Math.floor(st.mtimeMs)),
-            crc32: r.hashes.crc32,
-            md5: r.hashes.md5,
-            sha1: r.hashes.sha1,
-            headerlessCrc: r.hashes.headerless?.crc32 ?? null,
-            headerlessMd5: r.hashes.headerless?.md5 ?? null,
-            headerlessSha1: r.hashes.headerless?.sha1 ?? null,
-            raHash,
-            systemId,
-            status: m.status,
-            romPartId: m.romPartId,
-            romHackId: m.romHackId,
-            container: r.container ?? null,
-            discId: r.discId ?? null,
-          },
-        });
-        if (m.status === 'MATCHED') stats.matched++;
-        else if (m.status === 'HACK') stats.hacks++;
-        else stats.unknown++;
-      }
-      stats.hashed++;
+      const st = await fs.promises.stat(full);
+      const prev = byRel.get(rel);
+      if (!force && prev?.length && prev.every((p) => Number(p.mtimeMs) === Math.floor(st.mtimeMs) && Number(p.fileSize) === st.size)) stats.skipped++;
+      else fresh.push({ rel, st });
     } catch (e) {
       stats.errors++;
       ctx?.log(`Error in ${rel}: ${e instanceof Error ? e.message : e}`);
     }
-    await ctx?.progress(i + 1, files.length, rel);
+    if (i % 500 === 0) await ctx?.progress(i + 1, files.length, rel);
+  }
+  for (const c of chunked(fresh, 500)) {
+    const prevIds = c.flatMap(({ rel }) => (byRel.get(rel) ?? []).map((p) => p.id));
+    if (prevIds.length) await prisma.romFile.deleteMany({ where: { id: { in: prevIds } } });
+    const named = await byFileName(c, idx, forced, rootName);
+    await prisma.romFile.createMany({
+      skipDuplicates: true,
+      data: c.map(({ rel, st }) => {
+        const m = named.get(rel);
+        return {
+          romPathId,
+          pathKey: pathKey(rel, null),
+          relativePath: rel,
+          size: BigInt(st.size),
+          fileSize: BigInt(st.size),
+          mtimeMs: BigInt(Math.floor(st.mtimeMs)),
+          crc32: '00000000',
+          systemId: m?.systemId ?? guessSystem(idx, path.join(rootName, rel), forced)?.id ?? null,
+          status: m ? ('UNVERIFIED' as const) : ('UNKNOWN' as const),
+          romPartId: m?.romPartId ?? null,
+          pending: true,
+        };
+      }),
+    });
+    stats.registered += c.length;
+    await ctx?.progress(stats.registered, fresh.length, c[c.length - 1].rel);
   }
 
   // Files no longer there, except under folders that could not be read
@@ -383,6 +363,107 @@ export async function scanPath(romPathId: number, ctx?: JobContext, force = fals
     }
     removed = goneIds.length;
   }
+
+  // Phase 2: the pending files are read and identified by their hashes, several at once. Also those an earlier scan
+  // left pending (stopped, or the server restarted)
+  const pending = await prisma.romFile.findMany({ where: { romPathId, pending: true }, select: { id: true, relativePath: true }, orderBy: { id: 'asc' } });
+  ctx?.log(`${stats.registered} files registered, ${stats.skipped} unchanged; identifying ${pending.length}, ${SCAN_WORKERS} at a time`);
+  let next = 0;
+  let done = 0;
+  let stop: unknown = null;
+  const identify = async (row: { id: number; relativePath: string }) => {
+    const rel = row.relativePath;
+    const full = path.join(rp.path, rel);
+    const st = await fs.promises.stat(full).catch(() => null);
+    if (!st) {
+      await prisma.romFile.deleteMany({ where: { id: row.id } });
+      return;
+    }
+    const qh = await quickHash(full, st.size);
+    // Large file already hashed under another path or name (moved or renamed files keep their date):
+    // its hashes are reused. Small ones are always hashed, which is cheaper than risking it.
+    // Same size and quick hash: copies to another disk usually change the date, so it is not compared
+    const known =
+      st.size > REUSE_MIN_SIZE && !force
+        ? await prisma.romFile.findFirst({ where: { quickHash: qh, fileSize: BigInt(st.size), pending: false }, select: { romPathId: true, relativePath: true } })
+        : null;
+    // ...or a file that disappeared from another folder (moved), remembered for a while
+    const gone =
+      !known && st.size > REUSE_MIN_SIZE && !force ? await prisma.romFileGone.findMany({ where: { quickHash: qh, fileSize: BigInt(st.size) }, orderBy: { goneAt: 'desc' }, take: 20 }) : [];
+    const goneRows = gone.length ? gone.filter((g) => (g.data as { relativePath?: string }).relativePath === (gone[0].data as { relativePath?: string }).relativePath).map((g) => fromGone(g.data)) : [];
+    const data: Prisma.RomFileUncheckedCreateInput[] = [];
+    if (known || goneRows.length) {
+      const rows = known ? await prisma.romFile.findMany({ where: { romPathId: known.romPathId, relativePath: known.relativePath } }) : goneRows;
+      for (const { id: _id, romPathId: _rp, pathKey: _pk, relativePath: _rel, scannedAt: _s, ...r } of rows) {
+        data.push({ ...r, pending: false, romPathId, relativePath: rel, pathKey: pathKey(rel, r.archiveEntry), mtimeMs: BigInt(Math.floor(st.mtimeMs)), fileSize: BigInt(st.size) });
+      }
+      stats.reused++;
+    } else {
+      for (const r of await processFile(full, rel, idx, forced, rootName, ctx)) {
+        let m = await matchHashes(r.hashes as FileHashes);
+        if (m.status === 'UNKNOWN' && r.byDiscId) {
+          const d = await matchByDiscId(r.systemId, r.byDiscId.id, r.byDiscId.revision);
+          if (d) m = { status: 'UNVERIFIED', romPartId: d.romPartId, romHackId: null, systemId: d.systemId };
+        }
+        let raHash = r.raHash;
+        const systemId = m.systemId ?? r.systemId;
+        // If the system is only known after matching, the RA hash is computed now
+        if (!raHash && m.systemId && !r.systemId && !r.archiveEntry) {
+          raHash = await raForFile(idx.byId.get(m.systemId) ?? null, r.hashes.md5 ? (r.hashes as FileHashes) : null, full);
+        }
+        data.push({
+          romPathId,
+          pathKey: pathKey(rel, r.archiveEntry),
+          relativePath: rel,
+          archiveEntry: r.archiveEntry,
+          size: BigInt(r.hashes.size),
+          fileSize: BigInt(st.size),
+          quickHash: qh,
+          mtimeMs: BigInt(Math.floor(st.mtimeMs)),
+          crc32: r.hashes.crc32,
+          md5: r.hashes.md5,
+          sha1: r.hashes.sha1,
+          headerlessCrc: r.hashes.headerless?.crc32 ?? null,
+          headerlessMd5: r.hashes.headerless?.md5 ?? null,
+          headerlessSha1: r.hashes.headerless?.sha1 ?? null,
+          raHash,
+          systemId,
+          status: m.status,
+          romPartId: m.romPartId,
+          romHackId: m.romHackId,
+          container: r.container ?? null,
+          discId: r.discId ?? null,
+        });
+      }
+      stats.hashed++;
+    }
+    // The pending row gives way to the identified ones in one step: the file never drops out of the library
+    await prisma.$transaction([prisma.romFile.deleteMany({ where: { id: row.id } }), ...data.map((d) => prisma.romFile.create({ data: d }))]);
+    for (const d of data) {
+      if (d.status === 'MATCHED') stats.matched++;
+      else if (d.status === 'HACK') stats.hacks++;
+      else stats.unknown++;
+    }
+  };
+  const worker = async () => {
+    while (stop === null && next < pending.length) {
+      const row = pending[next++];
+      try {
+        await identify(row);
+      } catch (e) {
+        stats.errors++;
+        ctx?.log(`Error in ${row.relativePath}: ${e instanceof Error ? e.message : e}`);
+      }
+      done++;
+      try {
+        await ctx?.progress(done, pending.length, row.relativePath);
+      } catch (e) {
+        stop = e;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: SCAN_WORKERS }, worker));
+  if (stop !== null) throw stop;
   await prisma.romFileGone.deleteMany({ where: { goneAt: { lt: new Date(Date.now() - GONE_KEEP_DAYS * 86400_000) } } });
   const linked = (await identifyHacks({ romPathId }, ctx)).linked;
   await linkRaGames();
@@ -422,7 +503,7 @@ export async function rematchAll(): Promise<{ matched: number; hacks: number }> 
   await prisma.$executeRawUnsafe(
     `UPDATE RomFile f JOIN RomPart p ON p.crc32 = f.crc32 AND p.size = f.size JOIN Rom r ON r.id = p.romId JOIN Game g ON g.id = r.gameId JOIN DatSource d ON d.id = r.datSourceId
      SET f.status = 'MATCHED', f.romPartId = p.id, f.systemId = g.systemId
-     WHERE f.status <> 'MATCHED' AND f.sha1 IS NULL AND d.type <> 'USER'`,
+     WHERE f.status <> 'MATCHED' AND f.sha1 IS NULL AND f.pending = 0 AND d.type <> 'USER'`,
   );
   // Unverified uploads: linked to their user rom if there is no verified match
   await prisma.$executeRawUnsafe(

@@ -20,6 +20,7 @@ export interface DiscReader {
 }
 
 const HASH_STEP = 2 * 1024 * 1024;
+const CSO_READ_AHEAD = 8 * 1024 * 1024;
 const GC_DISC_SIZE = 1459978240;
 const WII_SECTOR_SIZE = 0x8000;
 const WII_SECTORS_PER_DISC = 143432 * 2;
@@ -184,13 +185,26 @@ class CsoReader extends BlockReader {
   private index: number[] = [];
   private version = 1;
   private align = 0;
+  private fileSize = 0;
+  // Compressed bytes read ahead: blocks are 2 KB, and one read per block made a PSP disc take minutes
+  private ahead: { start: number; buf: Buffer } | null = null;
   constructor(
     private fd: fs.promises.FileHandle,
     public format: 'cso' | 'zso',
   ) {
     super();
   }
+  private async raw(start: number, end: number) {
+    const a = this.ahead;
+    if (!a || start < a.start || end > a.start + a.buf.length) {
+      const buf = Buffer.alloc(Math.max(end, Math.min(start + CSO_READ_AHEAD, this.fileSize)) - start);
+      await this.fd.read(buf, 0, buf.length, start);
+      this.ahead = { start, buf };
+    }
+    return this.ahead!.buf.subarray(start - this.ahead!.start, end - this.ahead!.start);
+  }
   async init() {
+    this.fileSize = (await this.fd.stat()).size;
     const h = Buffer.alloc(0x18);
     await this.fd.read(h, 0, 0x18, 0);
     const magic = h.toString('latin1', 0, 4);
@@ -212,8 +226,7 @@ class CsoReader extends BlockReader {
     const flag = (a & 0x80000000) !== 0;
     const start = (a & 0x7fffffff) * 2 ** this.align;
     const end = (b & 0x7fffffff) * 2 ** this.align;
-    const raw = Buffer.alloc(end - start);
-    await this.fd.read(raw, 0, raw.length, start);
+    const raw = await this.raw(start, end);
     const expected = Math.min(this.blockSize, this.isoSize - i * this.blockSize);
     let plain: boolean;
     let lz4: boolean;
