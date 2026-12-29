@@ -14,14 +14,16 @@ Docker, so you don't need git, Node or MySQL.
 - [macOS](docs/install.md#macos)
 - [Windows](docs/install.md#windows)
 
-On Linux, with Podman installed (`sudo apt install podman curl` on Debian or Ubuntu):
+On Linux you need Podman 4 or newer (`sudo apt install podman curl` on Debian 12 or Ubuntu 24.04; Ubuntu 22.04 only has
+Podman 3.4). Run this as your normal user, not as root:
 
 ```bash
 curl -fsSL https://github.com/doctor-utsugi/rommancer/releases/latest/download/get.sh | sh
 ```
 
 It downloads Rommancer ready-made, starts it and shows the address to open (http://your-ip:8096 by default), where
-the browser asks for the database, your account and the folder with your roms.
+the browser asks for the database, your account and the folder with your roms. The command may ask for your sudo password
+once, so Rommancer keeps running after you log out.
 The [install guide](docs/install.md) has the step-by-step commands, how to start, stop and update it, and the
 unattended install.
 
