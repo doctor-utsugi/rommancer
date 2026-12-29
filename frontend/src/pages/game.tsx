@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Empty, Field, JobProgress, NativeSelect, errMsg, formatBytes, useJob } from '@/components/common'
 import { AddToListButton } from '@/components/add-to-list'
-import { WEB_SYSTEMS, openPlayer } from '@/lib/play'
+import { openPlayer, playsRom, playsSystem } from '@/lib/play'
 import { MySaves, SharedSaves, VersionsDialog } from './saves'
 import { Journeys } from '@/components/journeys'
 
@@ -317,7 +317,7 @@ export function GamePage() {
                         <Save className="size-4" />
                       </Button>
                     )}
-                    {can('roms.download') && r.parts.length === 1 && r.parts[0].files.length > 0 && WEB_SYSTEMS.includes(g.system.slug) && (
+                    {can('roms.download') && playsRom(g.system.slug, r) && (
                       <Button variant="outline" size="icon-sm" title={t('more.game.tryHelp')} onClick={() => void openPlayer(`/roms/${r.id}/play`, t)}>
                         <Play className="size-4" />
                       </Button>
@@ -396,7 +396,7 @@ export function GamePage() {
                       ))}
                     </TableCell>
                     <TableCell className="space-x-1 whitespace-nowrap">
-                      {can('roms.download') && h.files.length > 0 && WEB_SYSTEMS.includes(g.system.slug) && (
+                      {can('roms.download') && h.files.length > 0 && playsSystem(g.system.slug) && (
                         <Button variant="outline" size="icon-sm" title={t('more.game.tryHelp')} onClick={() => void openPlayer(`/hacks/${h.id}/play`, t)}>
                           <Play className="size-4" />
                         </Button>

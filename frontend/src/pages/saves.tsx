@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Empty, Field, NativeSelect, PageHeader, errMsg, formatBytes, formatDate } from '@/components/common'
-import { WEB_SYSTEMS, openPlayer } from '@/lib/play'
+import { WEB_SAVE_SYSTEMS, openPlayer } from '@/lib/play'
 import { cn } from '@/lib/utils'
 import { Journeys } from '@/components/journeys'
 
@@ -805,7 +805,7 @@ function MemoryCards() {
 }
 
 // A save of an unknown game may be one of them
-const playable = (s: any) => s.kind !== 'ENTRY' && (!s.game || WEB_SYSTEMS.includes(s.game.system.slug))
+const playable = (s: any) => s.kind !== 'ENTRY' && (!s.game || WEB_SAVE_SYSTEMS.includes(s.game.system.slug))
 
 /** Plays the save's current version */
 function PlayButton({ save, versionId }: { save: any; versionId: number }) {

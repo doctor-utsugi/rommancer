@@ -17,7 +17,7 @@ import { identifyRom, parseSaveFile, readThumb, readVersion, looseRomFile, remov
 import { mainCard, readSnapshot, splitWholeCard } from './cards.js';
 import { codecFor } from './cardcodec.js';
 import { sendRomFile } from '../roms/routes.js';
-import { WEB_SYSTEMS } from '../../lib/websystems.js';
+import { WEB_SAVE_SYSTEMS } from '../../lib/websystems.js';
 import './sync.js';
 
 export const savesRouter = Router();
@@ -365,7 +365,7 @@ savesRouter.get('/:id/versions/:versionId/play', requirePerm('roms.download'), a
   const rom = await romForSave(s);
   const loose = rom ? null : await looseRomFile(s.baseName);
   if (loose?.system) {
-    const system = WEB_SYSTEMS[loose.system.slug];
+    const system = WEB_SAVE_SYSTEMS[loose.system.slug];
     if (!system) throw badRequest(`${loose.system.name} cannot be played in the browser`);
     const asRa = s.kind === 'SAVE' && raDefaults[loose.system.slug] ? `?emulator=${raDefaults[loose.system.slug]}` : '';
     res.json({
@@ -396,7 +396,7 @@ savesRouter.get('/:id/versions/:versionId/play', requirePerm('roms.download'), a
           : ': it is on its way to the server (the console sends it when it syncs); try again once it arrives';
     throw new HttpError(404, `The rom "${s.baseName}" is not on the server.${where}${state}`);
   }
-  const system = WEB_SYSTEMS[rom.game.system.slug];
+  const system = WEB_SAVE_SYSTEMS[rom.game.system.slug];
   if (!system) throw badRequest(`${rom.game.system.name} cannot be played in the browser`);
   // Saves go as RetroArch writes them (the browser runs RetroArch cores); states as they are
   const asRa = s.kind === 'SAVE' && raDefaults[rom.game.system.slug] ? `?emulator=${raDefaults[rom.game.system.slug]}` : '';

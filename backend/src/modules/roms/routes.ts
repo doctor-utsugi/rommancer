@@ -16,7 +16,7 @@ import { applyMeta } from '../scrape/meta.js';
 import { addPatch, makePatch, materializeHack } from '../patches/service.js';
 import { ownedGameIds, ownedRomIds, systemStats } from './service.js';
 import { progressFor } from '../ra/progress.js';
-import { WEB_SYSTEMS } from '../../lib/websystems.js';
+import { WEB_SYSTEMS, webMsxFile } from '../../lib/websystems.js';
 import { favoritesList, listGrew } from '../lists/service.js';
 import { refreshChildren } from '../lists/routes.js';
 
@@ -579,8 +579,10 @@ collectionRouter.delete('/patches/:id', requireAdmin, async (req, res) => {
 
 export async function sendRomFile(res: import('express').Response, f: { relativePath: string; archiveEntry: string | null; romPath: { path: string } }, name: string) {
   const abs = path.join(f.romPath.path, f.relativePath);
-  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
-  if (f.archiveEntry) extractEntryStream(abs, f.archiveEntry).pipe(res);
+  // A disc in a CHD goes as the CHD: its tracks are no files of their own
+  const chd = /\.chd$/i.test(f.relativePath);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(chd ? path.basename(f.relativePath) : name)}`);
+  if (f.archiveEntry && !chd) extractEntryStream(abs, f.archiveEntry).pipe(res);
   else res.sendFile(abs);
 }
 
@@ -601,13 +603,54 @@ collectionRouter.get('/roms/:id/download', requirePerm('roms.download'), async (
 
 // Trying a game in the browser emulator, with no save: the EmulatorJS system and the file to load (see play.js)
 const playFile = { status: { in: ['MATCHED' as const, 'UNVERIFIED' as const] } };
+// Browsers cannot hold a bigger file in memory
+const PLAY_MAX = 2_000_000_000;
+/** What the page needs to try a rom; null when the server has no file of it that an emulator takes whole */
 async function romPlay(romId: number) {
   const rom = await prisma.rom.findUnique({ where: { id: romId }, include: { game: { include: { system: true } }, parts: { include: { files: { where: playFile, take: 1 } } } } });
-  if (!rom || rom.parts.length !== 1 || !rom.parts[0].files.length) throw notFound('Rom file');
-  const system = WEB_SYSTEMS[rom.game.system.slug];
+  if (!rom) throw notFound('Rom');
+  const slug = rom.game.system.slug;
+  const system = WEB_SYSTEMS[slug];
   if (!system) throw badRequest(`${rom.game.system.name} cannot be played in the browser`);
-  return { system, title: rom.game.title, kind: 'ROM', romName: rom.parts[0].name, romUrl: `/api/v1/roms/${rom.id}/download` };
+  const base = { system, title: rom.game.title, kind: 'ROM' };
+  if (slug === 'fbneo') {
+    // The set's own zip, next to those it may take files from
+    const zip = await arcadeZip(rom.name);
+    if (!zip) return null;
+    const extra: { name: string; url: string }[] = [];
+    for (const set of new Set([rom.parentName, 'neogeo', 'pgm'])) if (set && set !== rom.name && (await arcadeZip(set))) extra.push({ name: `${set}.zip`, url: `/api/v1/arcade/${set}.zip` });
+    return { ...base, romName: `${rom.name}.zip`, romUrl: `/api/v1/arcade/${rom.name}.zip`, size: Number(zip.fileSize ?? zip.size), extra };
+  }
+  const files = rom.parts.flatMap((p) => p.files);
+  if (!files.length || files.length !== rom.parts.length) return null;
+  const file = files[0];
+  // Several parts only as the tracks of one CHD
+  const chd = /\.chd$/i.test(file.relativePath);
+  if (files.length > 1 && !(chd && files.every((f) => f.relativePath === file.relativePath && f.romPathId === file.romPathId))) return null;
+  // Disc images by their own name: the extension says how they are compressed
+  const name = chd || (!file.archiveEntry && /\.[cz]so$/i.test(file.relativePath)) ? path.posix.basename(file.relativePath) : rom.parts[0].name;
+  const size = Number(chd ? (file.fileSize ?? file.size) : file.archiveEntry ? file.size : (file.fileSize ?? file.size));
+  if (size > PLAY_MAX) throw badRequest('This game is too big for the browser');
+  return { ...base, romName: name, romUrl: `/api/v1/roms/${rom.id}/download`, size, ...(await msxPlay(slug, name)) };
 }
+/** MSX games have an emulator of their own, fetched before the page opens so a failure is told in Rommancer */
+async function msxPlay(slug: string, name: string) {
+  if (WEB_SYSTEMS[slug] !== 'webmsx') return {};
+  if (!/\.(rom|mx1|mx2)$/i.test(name)) throw badRequest('Only MSX cartridges can be played in the browser');
+  await webMsxFile();
+  return { machine: slug === 'msx2' ? 'MSX2' : 'MSX1', emulatorUrl: '/api/v1/emulators/webmsx.js' };
+}
+const arcadeZip = (set: string) => prisma.romFile.findFirst({ where: { relativePath: { endsWith: `/${set}.zip` }, romPart: { rom: { game: { system: { slug: 'fbneo' } } } } }, include: { romPath: true } });
+collectionRouter.get('/arcade/:set.zip', requirePerm('roms.download'), async (req, res) => {
+  const set = String(req.params.set);
+  const f = /^[\w-]{1,64}$/.test(set) ? await arcadeZip(set) : null;
+  if (!f) throw notFound('Arcade set');
+  await sendRomFile(res, { ...f, archiveEntry: null }, `${set}.zip`);
+});
+collectionRouter.get('/emulators/webmsx.js', requirePerm('roms.download'), async (_req, res) => {
+  const file = await webMsxFile();
+  res.type('application/javascript').send(await fs.promises.readFile(file));
+});
 async function hackPlay(hackId: number) {
   const hack = await prisma.romHack.findUnique({ where: { id: hackId }, include: { game: { include: { system: true } } } });
   if (!hack) throw notFound('Hack');
@@ -615,16 +658,22 @@ async function hackPlay(hackId: number) {
   if (!system) throw badRequest(`${hack.game.system.name} cannot be played in the browser`);
   const file = await prisma.romFile.findFirst({ where: { romHackId: hack.id }, select: { relativePath: true } });
   const name = file ? path.posix.basename(file.relativePath) : `${hack.title}.${hack.game.system.slug}`;
-  return { system, title: hack.title, kind: 'ROM', romName: name, romUrl: `/api/v1/hacks/${hack.id}/download` };
+  return { system, title: hack.title, kind: 'ROM', romName: name, romUrl: `/api/v1/hacks/${hack.id}/download`, ...(await msxPlay(hack.game.system.slug, name)) };
 }
-collectionRouter.get('/roms/:id/play', requirePerm('roms.download'), async (req, res) => res.json(await romPlay(intParam(req))));
+collectionRouter.get('/roms/:id/play', requirePerm('roms.download'), async (req, res) => {
+  const p = await romPlay(intParam(req));
+  if (!p) throw notFound('Rom file');
+  res.json(p);
+});
 collectionRouter.get('/hacks/:id/play', requirePerm('roms.download'), async (req, res) => res.json(await hackPlay(intParam(req))));
 // A game: its first rom on the server (one the catalogue verified first), else a hack of it with a file
 collectionRouter.get('/games/:id/play', requirePerm('roms.download'), async (req, res) => {
-  const roms = await prisma.rom.findMany({ where: { gameId: intParam(req), parts: { some: { files: { some: playFile } } } }, select: { id: true, _count: { select: { parts: true } } }, orderBy: { id: 'asc' } });
+  const roms = await prisma.rom.findMany({ where: { gameId: intParam(req), parts: { some: { files: { some: playFile } } } }, select: { id: true }, orderBy: { id: 'asc' } });
   const owned = await ownedRomIds({ romIds: roms.map((r) => r.id) });
-  const rom = roms.filter((r) => r._count.parts === 1).sort((a, b) => Number(owned.has(b.id)) - Number(owned.has(a.id)))[0];
-  if (rom) return res.json(await romPlay(rom.id));
+  for (const rom of roms.sort((a, b) => Number(owned.has(b.id)) - Number(owned.has(a.id)))) {
+    const p = await romPlay(rom.id);
+    if (p) return res.json(p);
+  }
   const hack = await prisma.romHack.findFirst({ where: { gameId: intParam(req), files: { some: {} } }, select: { id: true } });
   if (!hack) throw notFound('Game file');
   res.json(await hackPlay(hack.id));

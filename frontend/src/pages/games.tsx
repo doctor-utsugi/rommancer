@@ -13,7 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Empty, JobProgress, NativeSelect, PageHeader, Pagination, SystemSelect, useJob } from '@/components/common'
 import { AddToListButton } from '@/components/add-to-list'
 import { useAuth } from '@/lib/auth'
-import { WEB_SYSTEMS, openPlayer } from '@/lib/play'
+import { openPlayer, playsSystem } from '@/lib/play'
 
 interface GameRow {
   id: number
@@ -59,7 +59,7 @@ const storedView = (): 'grid' | 'list' => {
 }
 
 /** Playable in the browser emulator: a file on the server of a system it plays */
-const tryable = (g: { ownedCount: number; unverifiedCount: number; system: { slug: string } }) => g.ownedCount + g.unverifiedCount > 0 && WEB_SYSTEMS.includes(g.system.slug)
+const tryable = (g: { ownedCount: number; unverifiedCount: number; system: { slug: string } }) => g.ownedCount + g.unverifiedCount > 0 && playsSystem(g.system.slug)
 
 export function GamesPage() {
   // Grid of covers or a compact list, remembered in this browser

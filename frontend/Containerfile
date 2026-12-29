@@ -7,13 +7,13 @@ COPY clients/desktop/package.json clients/desktop/
 RUN npm ci -w frontend --include-workspace-root=false --no-audit --no-fund
 COPY frontend frontend
 RUN npm run build -w frontend
-# EmulatorJS and the cores of the systems the browser plays (the play button of saves), from npm. Saves made in the
+# EmulatorJS and the cores of the systems the browser plays (backend/src/lib/websystems.ts), from npm. Saves made in the
 # browser live in memory only: its save folder is mounted in RAM instead of the browser's database
 ARG EJS=4.2.3
 RUN mkdir -p /ejs && cd /ejs \
-  && npm pack --silent @emulatorjs/emulatorjs@$EJS $(for c in fceumm snes9x gambatte mgba genesis_plus_gx picodrive mednafen_pce mednafen_ngp mednafen_wswan handy prosystem stella2014 beetle_vb gearcoleco; do echo @emulatorjs/core-$c@$EJS; done) > /dev/null \
+  && npm pack --silent @emulatorjs/emulatorjs@$EJS $(for c in fceumm snes9x gambatte mgba genesis_plus_gx picodrive mednafen_pce mednafen_ngp mednafen_wswan handy prosystem stella2014 beetle_vb gearcoleco pcsx_rearmed ppsspp yabause mupen64plus_next desmume2015 fbneo a5200 virtualjaguar vice_x64sc vice_xvic vice_xplus4 fuse; do echo @emulatorjs/core-$c@$EJS; done) > /dev/null \
   && tar xzf emulatorjs-emulatorjs-$EJS.tgz && mv package/data data && rm -rf package \
-  && mkdir -p data/cores/reports && for t in emulatorjs-core-*.tgz; do tar xzf $t && mv package/*.data data/cores/ && mv package/reports/*.json data/cores/reports/ && rm -rf package; done \
+  && mkdir -p data/cores/reports && for t in emulatorjs-core-*.tgz; do tar xzf $t && mv package/*.data data/cores/ && { [ ! -f package/ppsspp-assets.zip ] || mv package/ppsspp-assets.zip data/cores/; } && mv package/reports/*.json data/cores/reports/ && rm -rf package; done \
   && rm -f *.tgz \
   && sed -i 's/this.FS.filesystems.IDBFS, { autoPersist: true }/this.FS.filesystems.MEMFS, {}/' data/src/GameManager.js \
   && grep -q 'filesystems.MEMFS' data/src/GameManager.js

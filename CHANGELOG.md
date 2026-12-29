@@ -3,6 +3,16 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.120.0 (2026-12-29)
+
+- Many more consoles can be tried in the browser: PlayStation, PSP, Nintendo 64, Nintendo DS, arcade (FBNeo), MSX, MSX2,
+  Saturn, SG-1000, Sega Pico, SuperGrafx, Atari 5200, Jaguar, Commodore 64, VIC-20, Plus/4 and ZX Spectrum. As before,
+  it is just to try a game: nothing you do there is kept.
+- Games over 50 MB tell their size first and show the download's progress. PlayStation, PSP and Saturn are only offered
+  on computers. PSP also needs Rommancer opened over HTTPS.
+- MSX runs on WebMSX, which your server downloads from its author the first time an MSX game is played.
+- Downloading a disc game stored as a CHD gives you the CHD.
+
 ## 1.119.0 (2026-12-29)
 
 - Resting the mouse on a game shows a picture of it with its name, system, year, company and genre: in Games, in a
