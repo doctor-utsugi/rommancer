@@ -490,7 +490,10 @@
   },
   "more": {
     "list": {
-      "deleting": "Borrando la lista…"
+      "deleting": "Borrando la lista…",
+      "anyType": "Cualquier tipo",
+      "shown": "{{shown}} de {{total}}",
+      "clearFilters": "Quitar filtros"
     },
     "prune": {
       "title": "Roms que no están en ninguna lista",

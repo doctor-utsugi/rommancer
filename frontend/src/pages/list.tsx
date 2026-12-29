@@ -20,9 +20,112 @@ import { ListFormDialog } from './lists'
 import { DeriveWizard } from '@/components/derive-wizard'
 import { BulkAddDialog } from '@/components/bulk-add'
 import { GameHover } from '@/components/game-preview'
+import { Combobox } from '@/components/combobox'
 import { AddGamesDialog } from '@/components/add-games'
 
 type DialogKind = 'edit' | 'add' | 'bulk' | 'share' | 'derive' | 'zip' | 'device' | null
+
+interface ItemFilter {
+  q: string
+  system: string
+  region: string
+  kind: string
+  owned: string
+  ra: boolean
+}
+const NO_FILTER: ItemFilter = { q: '', system: '', region: '', kind: '', owned: '', ra: false }
+
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+// Files of no known system go by their folder
+const systemKey = (i: any): string => i.system?.name ?? i.folder ?? ''
+
+/** The list's items a filter leaves; every word of the text counts, in any order and without accents */
+function filterItems(items: any[], f: ItemFilter) {
+  const words = plain(f.q).split(/\s+/).filter(Boolean)
+  return items.filter((i) => {
+    if (f.system && systemKey(i) !== f.system) return false
+    if (f.region && !i.regions?.includes(f.region)) return false
+    if (f.kind && i.kind !== f.kind) return false
+    if (f.owned && i.owned !== (f.owned === 'yes')) return false
+    if (f.ra && !i.ra) return false
+    if (!words.length) return true
+    const text = plain(`${i.gameTitle ?? ''} ${i.title ?? ''} ${systemKey(i)} ${i.note ?? ''}`)
+    return words.every((w) => text.includes(w))
+  })
+}
+
+/** Search and filters over a list's items, each offered only when it can tell some from others */
+function ItemFilters({ items, shown, filter, onChange }: { items: any[]; shown: number; filter: ItemFilter; onChange(f: ItemFilter): void }) {
+  const { t } = useTranslation()
+  const count = (keys: string[]) => {
+    const m = new Map<string, number>()
+    for (const k of keys) if (k) m.set(k, (m.get(k) ?? 0) + 1)
+    return [...m].sort((a, b) => a[0].localeCompare(b[0]))
+  }
+  const systems = count(items.map(systemKey))
+  const regions = count(items.flatMap((i) => i.regions ?? []))
+  const kinds = count(items.map((i) => i.kind))
+  const missing = items.filter((i) => !i.owned).length
+  const ra = items.filter((i) => i.ra).length
+  const set = (part: Partial<ItemFilter>) => onChange({ ...filter, ...part })
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      <Input className="w-64" type="search" value={filter.q} placeholder={t('common.search')} aria-label={t('common.search')} onChange={(e) => set({ q: e.target.value })} />
+      {(systems.length > 1 || filter.system) && (
+        <Combobox value={filter.system} onChange={(v) => set({ system: v })} options={[{ value: '', label: t('games.anySystem') }, ...systems.map(([k, n]) => ({ value: k, label: `${k} (${n})` }))]} />
+      )}
+      {(regions.length > 1 || filter.region) && (
+        <NativeSelect value={filter.region} aria-label={t('games.anyRegion')} onChange={(e) => set({ region: e.target.value })}>
+          <option value="">{t('games.anyRegion')}</option>
+          {regions.map(([k, n]) => (
+            <option key={k} value={k}>
+              {k} ({n})
+            </option>
+          ))}
+        </NativeSelect>
+      )}
+      {(kinds.length > 1 || filter.kind) && (
+        <NativeSelect value={filter.kind} aria-label={t('common.type')} onChange={(e) => set({ kind: e.target.value })}>
+          <option value="">{t('more.list.anyType')}</option>
+          {kinds.map(([k, n]) => (
+            <option key={k} value={k}>
+              {k === 'work' ? t('more.lists.work') : t(`lists.kind.${k}`)} ({n})
+            </option>
+          ))}
+        </NativeSelect>
+      )}
+      {((missing > 0 && missing < items.length) || filter.owned) && (
+        <NativeSelect value={filter.owned} aria-label={t('common.owned')} onChange={(e) => set({ owned: e.target.value })}>
+          <option value="">{t('games.filterAll')}</option>
+          <option value="yes">
+            {t('games.filterOwned')} ({items.length - missing})
+          </option>
+          <option value="no">
+            {t('games.filterMissing')} ({missing})
+          </option>
+        </NativeSelect>
+      )}
+      {((ra > 0 && ra < items.length) || filter.ra) && (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={filter.ra} onCheckedChange={(c) => set({ ra: !!c })} />
+          {t('games.raOnly')}
+        </label>
+      )}
+      {filtering(filter) && (
+        <>
+          <span className="text-sm text-muted-foreground" role="status">
+            {t('more.list.shown', { shown, total: items.length })}
+          </span>
+          <Button variant="ghost" size="sm" onClick={() => onChange(NO_FILTER)}>
+            <X className="size-4" />
+            {t('more.list.clearFilters')}
+          </Button>
+        </>
+      )}
+    </div>
+  )
+}
+const filtering = (f: ItemFilter) => !!(f.q.trim() || f.system || f.region || f.kind || f.owned || f.ra)
 
 export function ListPage() {
   const { id } = useParams()
@@ -33,7 +136,7 @@ export function ListPage() {
   const { data: list, refetch } = useQuery({ queryKey: ['list', String(id)], queryFn: () => get(`/lists/${id}`) })
   const [dialog, setDialog] = useState<DialogKind>(null)
   const [jobId, setJobId] = useState<number | null>(null)
-  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<ItemFilter>(NO_FILTER)
   const job = useJob(jobId, [['list', String(id)]])
   const [dragging, setDragging] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -41,6 +144,7 @@ export function ListPage() {
   if (!list) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
   const isOwner = list.ownerId === user?.id
   const isFavorites = list.kind === 'favorites'
+  const items = filterItems(list.items, filter)
 
   const run = async (fn: () => Promise<unknown>) => {
     try {
@@ -218,8 +322,8 @@ export function ListPage() {
           />
         </div>
       )}
-      {list.items.length > 0 && <Input className="mb-3 w-72" value={q} placeholder={t('common.search')} onChange={(e) => setQ(e.target.value)} />}
-      {!list.items.length ? (
+      {list.items.length > 0 && <ItemFilters items={list.items} shown={items.length} filter={filter} onChange={setFilter} />}
+      {!items.length ? (
         <Empty />
       ) : (
         <Table className="table-fixed">
@@ -234,9 +338,7 @@ export function ListPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {list.items.map((i: any, idx: number) => {
-              const needle = q.trim().toLowerCase()
-              if (needle && !`${i.gameTitle ?? ''} ${i.title ?? ''} ${i.system?.name ?? ''} ${i.note ?? ''}`.toLowerCase().includes(needle)) return null
+            {items.map((i: any, idx: number) => {
               return (
               <TableRow key={i.id}>
                 <TableCell>
@@ -297,7 +399,7 @@ export function ListPage() {
                   {list.canEdit && (
                     <div className="flex gap-1">
                       {/* Moving among search results would put entries next to hidden ones */}
-                      {!q.trim() && (
+                      {!filtering(filter) && (
                         <>
                           <Button variant="ghost" size="icon-sm" onClick={() => void move(idx, -1)} title={t('lists.moveUp')}>
                             <ArrowUp className="size-4" />

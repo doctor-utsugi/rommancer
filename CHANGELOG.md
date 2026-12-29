@@ -3,6 +3,11 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 1.121.0 (2026-12-29)
+
+- A list's page has filters over its games: system, region, type, in your collection or missing, and with
+  RetroAchievements. The search takes several words in any order, with or without accents.
+
 ## 1.120.0 (2026-12-29)
 
 - Many more consoles can be tried in the browser: PlayStation, PSP, Nintendo 64, Nintendo DS, arcade (FBNeo), MSX, MSX2,
