@@ -1641,7 +1641,12 @@
     "devId": "Developer id",
     "devPassword": "Developer password",
     "stored": "Stored; leave empty to keep it",
-    "locked": "Set by the server's environment; change it there"
+    "locked": "Set by the server's environment; change it there",
+    "titles": "Game titles",
+    "titlesHint": "Each game takes its title from its rom of the first region in this list it has. Titles changed by hand are kept.",
+    "regionUp": "Move up",
+    "regionDown": "Move down",
+    "regionAdd": "Add region…"
   },
   "update": {
     "nav": "Update",

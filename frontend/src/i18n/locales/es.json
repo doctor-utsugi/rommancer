@@ -1641,7 +1641,12 @@
     "devId": "Id de desarrollador",
     "devPassword": "Contraseña de desarrollador",
     "stored": "Guardada; déjala vacía para conservarla",
-    "locked": "Lo fija el entorno del servidor; cámbialo allí"
+    "locked": "Lo fija el entorno del servidor; cámbialo allí",
+    "titles": "Títulos de los juegos",
+    "titlesHint": "Cada juego toma el título de su rom de la primera región de esta lista que tenga. Los títulos cambiados a mano se respetan.",
+    "regionUp": "Subir",
+    "regionDown": "Bajar",
+    "regionAdd": "Añadir región…"
   },
   "update": {
     "nav": "Actualizar",

@@ -6,6 +6,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { normalizeTitle, parseRomName } from '../../lib/romname.js';
 import type { JobContext } from '../../lib/jobs.js';
+import { retitleGames } from './titles.js';
 
 export const CONFIDENCE = {
   manual: 100,
@@ -236,6 +237,7 @@ export async function resolveRomGroups(systemId?: number, ctx?: JobContext): Pro
       });
       stats.conflicts++;
     }
+    await retitleGames(system.id);
     ctx?.log(`${system.slug}: ${roms.length} roms, ${comps.size} groups`);
   }
   return stats;

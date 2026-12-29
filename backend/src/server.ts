@@ -13,6 +13,7 @@ import { catalog } from './modules/browse/catalog.js';
 import { startUpdateChecks } from './modules/update/service.js';
 import { loadServerSettings, onServerSettingsChange } from './lib/settings.js';
 import { adoptRoms } from './modules/setup/roms.js';
+import { ensureTitles } from './modules/grouping/titles.js';
 
 for (const d of [env.dataDir, env.mediaDir, env.savesDir, env.uploadsDir, env.datsDir, env.tmpDir, env.patchesDir]) fs.mkdirSync(d, { recursive: true });
 
@@ -23,6 +24,8 @@ console.log('list items', await convertLegacyItems());
 // PS1 cards kept whole as one save: their entries become saves of their own
 await migrateWholeCards().catch((e) => console.error('memory cards', e));
 await startJobRunner();
+// Game titles follow the region order of Administration > Server
+await ensureTitles().catch((e) => console.error('titles', e));
 startExternalSyncCron();
 onServerSettingsChange((changed) => changed.includes('externalSyncCron') && startExternalSyncCron());
 startLocalDeviceWatcher();

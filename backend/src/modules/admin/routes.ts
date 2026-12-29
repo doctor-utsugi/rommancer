@@ -392,6 +392,7 @@ function serverSettings() {
       seedAutoExport: serverSetting('seedAutoExport') !== 'false',
       screenscraperDevId: serverSetting('screenscraperDevId'),
       screenscraperDevPassword: !!serverSetting('screenscraperDevPassword'),
+      titleRegions: serverSetting('titleRegions'),
     },
     locked: (Object.keys(SERVER_SETTINGS) as ServerSettingKey[]).filter(lockedByEnv),
   };
@@ -412,6 +413,7 @@ adminRouter.put('/settings/server', async (req, res) => {
       seedAutoExport: z.boolean().optional(),
       screenscraperDevId: z.string().max(64).optional(),
       screenscraperDevPassword: z.string().max(256).optional(),
+      titleRegions: z.string().max(255).optional(),
     })
     .parse(req.body);
   const str = (v: string | number | boolean | undefined) => (v === undefined ? undefined : String(v).trim());
@@ -424,6 +426,7 @@ adminRouter.put('/settings/server', async (req, res) => {
     seedAutoExport: str(body.seedAutoExport),
     screenscraperDevId: str(body.screenscraperDevId),
     screenscraperDevPassword: body.screenscraperDevPassword || undefined,
+    titleRegions: body.titleRegions === undefined ? undefined : body.titleRegions.split(',').map((r) => r.trim()).filter(Boolean).join(','),
   });
   res.json(serverSettings());
 });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { ArrowDown, ArrowUp, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { get, put } from '@/lib/api'
 import { Button } from '@/components/ui/button'
@@ -26,7 +27,12 @@ export interface ServerSettings {
   screenscraperDevId: string
   /** Write-only: true when one is stored */
   screenscraperDevPassword: boolean
+  /** Regions a game's title is taken from, in order, separated by commas */
+  titleRegions: string
 }
+
+// Regions as the DATs name them, offered for game titles
+const TITLE_REGIONS = ['USA', 'World', 'Europe', 'Japan', 'UK', 'Spain', 'France', 'Germany', 'Italy', 'Netherlands', 'Sweden', 'Australia', 'Canada', 'Brazil', 'Korea', 'China', 'Taiwan', 'Hong Kong', 'Asia', 'Russia']
 
 type Form = Omit<ServerSettings, 'screenscraperDevPassword'> & { screenscraperDevPassword: string }
 
@@ -111,6 +117,15 @@ export function AdminServerPage() {
       </Card>
       <Card>
         <CardHeader>
+          <CardTitle>{t('server.titles')}</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <p className="text-sm text-muted-foreground">{lockHint('titleRegions') ?? t('server.titlesHint')}</p>
+          <RegionOrder value={form.titleRegions} disabled={locked('titleRegions')} onChange={(v) => setForm({ ...form, titleRegions: v })} />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
           <CardTitle>{t('server.screenscraper')}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4">
@@ -137,6 +152,50 @@ function Toggle({ label, hint, checked, disabled, onChange }: { label: string; h
         {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
       </div>
       <Switch checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </div>
+  )
+}
+
+/** An ordered list of regions: move up or down, remove, add one more */
+function RegionOrder({ value, disabled, onChange }: { value: string; disabled?: boolean; onChange(v: string): void }) {
+  const { t } = useTranslation()
+  const list = value.split(',').map((r) => r.trim()).filter(Boolean)
+  const set = (next: string[]) => onChange(next.join(','))
+  const move = (i: number, d: number) => {
+    const next = [...list]
+    ;[next[i], next[i + d]] = [next[i + d], next[i]]
+    set(next)
+  }
+  const left = TITLE_REGIONS.filter((r) => !list.includes(r))
+  return (
+    <div className="grid gap-3">
+      <ol className="divide-y rounded-lg border">
+        {list.map((r, i) => (
+          <li key={r} className="flex items-center gap-3 px-3 py-1.5">
+            <span className="w-5 text-right text-sm tabular-nums text-muted-foreground">{i + 1}</span>
+            <span className="flex-1 text-sm">{r}</span>
+            <Button variant="ghost" size="icon-sm" disabled={disabled || i === 0} onClick={() => move(i, -1)} title={t('server.regionUp')}>
+              <ArrowUp className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" disabled={disabled || i === list.length - 1} onClick={() => move(i, 1)} title={t('server.regionDown')}>
+              <ArrowDown className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" disabled={disabled || list.length === 1} onClick={() => set(list.filter((x) => x !== r))} title={t('common.remove')}>
+              <X className="size-4" />
+            </Button>
+          </li>
+        ))}
+      </ol>
+      {left.length > 0 && (
+        <NativeSelect value="" disabled={disabled} onChange={(e) => e.target.value && set([...list, e.target.value])} className="w-56" aria-label={t('server.regionAdd')}>
+          <option value="">{t('server.regionAdd')}</option>
+          {left.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </NativeSelect>
+      )}
     </div>
   )
 }

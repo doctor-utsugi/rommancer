@@ -18,6 +18,8 @@ export const SERVER_SETTINGS = {
   screenscraperDevPassword: { env: 'SCREENSCRAPER_DEV_PASSWORD', fallback: '', secret: true },
   // Ask GitHub once a day whether a newer Rommancer exists (Administration > Update)
   updateCheck: { env: 'UPDATE_CHECK', fallback: 'true' },
+  // Region order a game's title is taken from (its rom of the first region found)
+  titleRegions: { env: 'TITLE_REGIONS', fallback: 'USA,World,Europe,Japan' },
 } as const;
 
 export type ServerSettingKey = keyof typeof SERVER_SETTINGS;
