@@ -29,5 +29,7 @@ the previous version by itself. Consoles may run clients older or newer than the
 - **Clients check before using something new.** A route or field a client needs from a newer server gets a name in
   `FEATURES` (`backend/src/lib/version.ts`); the Android and desktop apps read `GET /api/v1/version` (`ServerInfo.kt`,
   `update::server_info`) and leave the feature out when the server lacks it.
+- **A release raises the patch number** (0.2.0 → 0.2.1), new features included, unless its owner asks for another.
+  1.88 to 1.120 came before 0.2.0: the numbers started again, and `compareVersions` and `vcmp` know it.
 - **Every release has a `CHANGELOG.md` entry** (`## VERSION (DATE)`), written for the people who use Rommancer.
   `deploy/release.sh` refuses to publish without it, and the update page shows it.

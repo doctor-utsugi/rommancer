@@ -5,7 +5,7 @@
 # then tags vVERSION and puts both files and get.sh on a GitHub release, so .../releases/latest/download/ is always
 # the newest.
 # CHANGELOG.md needs an entry "## VERSION (DATE)": it becomes the release's notes, which servers show before updating.
-#   deploy/release.sh [VERSION] [--publish]      VERSION defaults to the last tag with its minor number + 1
+#   deploy/release.sh [VERSION] [--publish]      VERSION defaults to the last release's with its patch number + 1
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -20,10 +20,9 @@ for a in "$@"; do
   esac
 done
 if [ -z "$VERSION" ]; then
-  last=$(git tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
+  last=$(git tag -l 'v[0-9]*' --sort=-creatordate | head -n 1)
   last=${last#v}
-  major=${last%%.*} rest=${last#*.}
-  VERSION="${major:-0}.$((${rest%%.*} + 1)).0"
+  VERSION="${last%.*}.$((${last##*.} + 1))"
 fi
 git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && { echo "v$VERSION exists already" >&2; exit 1; }
 
@@ -87,7 +86,7 @@ rm -rf "$OUT/stage"
 ls -lh "$OUT"
 git tag -a "v$VERSION" -m "Rommancer $VERSION"
 git push -q origin "v$VERSION"
-gh release create "v$VERSION" -R "$REPO" --title "Rommancer $VERSION" --notes "$(cat <<EOF
+gh release create "v$VERSION" -R "$REPO" --latest --title "Rommancer $VERSION" --notes "$(cat <<EOF
 $NOTES
 
 ---

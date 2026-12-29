@@ -55,11 +55,15 @@ export function localChangelog(): ChangelogEntry[] {
   }
 }
 
+// Rommancer went from 1.88-1.120 back to 0.2.0: those numbers are older than any other (update.sh's vcmp does the same)
+const beforeRenumbering = (v: number[]) => v[0] === 1 && v[1] >= 88;
+
 /** Compares two x.y.z versions: negative when a is older than b. "dev" or anything unparsed sorts last */
 export function compareVersions(a: string, b: string): number {
   const parse = (v: string) => (/^v?(\d+)\.(\d+)\.(\d+)/.exec(v) ?? []).slice(1).map(Number);
   const [x, y] = [parse(a), parse(b)];
   if (!x.length || !y.length) return x.length ? -1 : y.length ? 1 : 0;
+  if (beforeRenumbering(x) !== beforeRenumbering(y)) return beforeRenumbering(x) ? -1 : 1;
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
   return 0;
 }

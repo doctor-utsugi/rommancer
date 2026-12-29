@@ -85,9 +85,10 @@ say() {
 
 version_of() { cat "$1/VERSION" 2>/dev/null || echo dev; }
 
-# Negative, zero or positive as x.y.z version $1 is older than, equal to or newer than $2
+# Negative, zero or positive as x.y.z version $1 is older than, equal to or newer than $2. 1.88 to 1.120 came before
+# 0.2.0, when the numbers started again (as compareVersions in backend/src/lib/version.ts)
 vcmp() {
-  printf '%s\n%s\n' "$1" "$2" | awk -F. 'NR == 1 { a = $1 * 1e8 + $2 * 1e4 + $3 } NR == 2 { b = $1 * 1e8 + $2 * 1e4 + $3 } END { print (a < b ? -1 : a > b ? 1 : 0) }'
+  printf '%s\n%s\n' "$1" "$2" | awk -F. '{ v = $1 * 1e8 + $2 * 1e4 + $3; if ($1 == 1 && $2 >= 88) v -= 1e12 } NR == 1 { a = v } NR == 2 { b = v } END { print (a < b ? -1 : a > b ? 1 : 0) }'
 }
 
 # The step under way, for the update page: state running|done|failed|rolledback
