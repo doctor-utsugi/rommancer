@@ -3,6 +3,12 @@
 What changes for you in each version of Rommancer. The update page in Administration shows the entries between
 your version and the newest one.
 
+## 0.2.3 (2026-12-29)
+
+- Games are titled after their rom from the USA, then World, Europe and Japan: "Lufia - The Ruins of Lore" instead
+  of "Chinmoku no Iseki - Estpolis Gaiden". Administration > Server > Game titles changes the order. Titles you
+  changed by hand stay as they are. After updating, the titles change in the background within a few minutes.
+
 ## 0.2.2 (2026-12-29)
 
 - Disc images (PSP, PS1, PS2, Saturn, Mega-CD, GameCube, Wii; also in CSO, ZSO, CHD and RVZ) are named by the game
